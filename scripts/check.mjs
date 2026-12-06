@@ -33,6 +33,13 @@ try {
   check("sky is drawn with WebGL", await read(`document.querySelector('canvas.sky') !== null`));
   const entryCount = await read(`document.querySelectorAll('.index__item').length`);
   check("index lists every entry", entryCount >= 3, `found ${entryCount}`);
+  check(
+    "every entry's drawing is ready",
+    await waitFor(`Number(document.querySelector('canvas.sky').dataset.drawn) >= ${entryCount}`),
+    await read(`document.querySelector('canvas.sky').dataset.drawn`),
+  );
+  const logoTiles = await read(`[...document.querySelectorAll('.index__item img.entry-icon')].filter((image) => image.complete && image.naturalWidth > 0).length`);
+  check("index tiles carry the logos", logoTiles === 5, `loaded ${logoTiles}`);
   const homeLabel = await activeLabel();
 
   await page.key("ArrowDown");
@@ -117,6 +124,8 @@ try {
     await read(`document.querySelector('.panel').getBoundingClientRect().bottom <= document.querySelector('.index').getBoundingClientRect().top + 1`),
   );
 
+  const undrawn = page.logs.filter((line) => line.includes("could not draw") || line.includes("Could not load"));
+  check("every logo loaded", undrawn.length === 0, undrawn.join(" | "));
   const errors = page.logs.filter((line) => line.startsWith("exception") || line.startsWith("error"));
   check("no console errors", errors.length === 0, errors.join(" | "));
 } finally {

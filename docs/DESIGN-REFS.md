@@ -52,3 +52,15 @@ Comparison board: `build/screenshots/lio-vs-dot-sky-board.png` (not committed).
 Borrowed: structure, layout, type scale, timings, the halftone-and-characters technique.
 
 Not borrowed: their horse, logo, photos, app icons, copy and audio file. Here the figure is a paper plane generated in code, backgrounds are colour washes, the field is painted on a canvas, the ball replaces their horse photo, and every sound is synthesised.
+
+## Version 2 (2026-12-06)
+
+Matthew's ask: a second copy with its own repo where the middle shows the real logos "like the dots or the same animation rather than literally putting the logo there", for Nudgy, Axiom Pathways and the socials. The paper plane stays on the home entry.
+
+- Logo height: 34 character cells (27 on phones), against 24 for the plane.
+- Shading: full weight at the top-left of the logo down to 52% at the bottom-right, so the characters run from `@` and `#` to `+` and `=`.
+- Motion: 24 frames at 62 ms. A band of light crosses the logo once per loop and the logo bobs half a cell.
+- Switch: the same 0.7s left-to-right scatter wipe as the first version.
+- Sources: the Nudgy mascot from the Nudgy repo's `brand/` folder; the Axiom Pathways mark cropped from the logo on axiompathways.org; Instagram, YouTube and GitHub shapes from Simple Icons (CC0).
+
+Board: `build/screenshots/dot-sky-vs-dot-sky-2-board.png` (not committed), the first version beside this one.
