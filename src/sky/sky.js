@@ -2,6 +2,7 @@
 // and wipes from one drawing to the next when the active entry changes.
 import { clearMap, fillClouds } from "./clouds.js";
 import { figureInk, iconInk, inkBounds, textInk } from "./ink.js";
+import { logoInk } from "./logo-ink.js";
 import { SkyRenderer } from "./renderer.js";
 
 export const PALETTE = { top: "#0f56bd", bottom: "#5a9de4", dot: "#f6f5f0", ink: "#fffdf5" };
@@ -9,7 +10,7 @@ export const PALETTE = { top: "#0f56bd", bottom: "#5a9de4", dot: "#f6f5f0", ink:
 const PHONE_WIDTH = 720;
 const CELL = { desktop: 6, phone: 5 };
 // Drawing height in character cells.
-const SIZE = { figure: 24, text: 15, icon: 30 };
+const SIZE = { figure: 24, text: 15, icon: 30, logo: 34 };
 const FRAME_MS = 62;
 const CLOUD_MS = 90;
 const INTRO_MS = 1800;
@@ -24,7 +25,7 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {object} options
- * @param {Array} options.drawings      one per entry: { kind, place?, text?, src? }
+ * @param {Array} options.drawings      one per entry: { kind, place?, text?, src?, scale? }
  * @param {() => number} options.helloHeight  height in CSS px of the ground on the hello screen
  * @param {() => void} options.onReady  called after the first drawing is on screen
  */
@@ -109,6 +110,8 @@ export function createSky(canvas, { drawings, helloHeight, onReady }) {
       const box = boxFor(drawing, grid);
       if (drawing.kind === "text") return textInk(grid, box, drawing.text, fontFamily);
       if (drawing.kind === "icon") return iconInk(grid, box, drawing.src);
+      // A logo keeps its own outline; `scale` evens out wide or small marks.
+      if (drawing.kind === "logo") return logoInk(grid, { ...box, h: box.h * (drawing.scale ?? 1) }, drawing.src);
       const key = `${box.cx},${box.cy},${box.h}`;
       if (!figureCache.has(key)) figureCache.set(key, figureInk(grid, box));
       return figureCache.get(key);
@@ -139,6 +142,8 @@ export function createSky(canvas, { drawings, helloHeight, onReady }) {
       await new Promise((resolve) => window.setTimeout(resolve, 0));
       if (token !== build) return;
     }
+    // How many entries have a drawing ready, for the checks.
+    canvas.dataset.drawn = String(nextInks.filter(Boolean).length);
   }
 
   function clearZones(now) {

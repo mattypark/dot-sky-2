@@ -41,11 +41,16 @@ function blur(source, cols, rows) {
   return Uint8Array.from(values, (value) => Math.min(255, Math.round(value * HALO_GAIN * 255)));
 }
 
+// The halo the clouds keep clear of, for a grid of coverage values.
+export function haloOf(coverage, grid) {
+  return blur(coverage, grid.cols, grid.rows);
+}
+
 function readInk(context, grid) {
   const pixels = context.getImageData(0, 0, grid.cols, grid.rows).data;
   const coverage = new Uint8Array(grid.cols * grid.rows);
   for (let i = 0; i < coverage.length; i++) coverage[i] = pixels[i * 4 + 3];
-  return { coverage, halo: blur(coverage, grid.cols, grid.rows) };
+  return { coverage, halo: haloOf(coverage, grid) };
 }
 
 // box: { cx, cy, h } in cells: centre and height of the drawing.
@@ -83,7 +88,7 @@ export function textInk(grid, box, text, fontFamily) {
   return readInk(context, grid);
 }
 
-function loadImage(source) {
+export function loadImage(source) {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);

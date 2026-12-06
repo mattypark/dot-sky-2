@@ -48,7 +48,9 @@ export const people = [
   },
 ];
 
-// `tile` draws a letter icon until a real one exists; set `icon` to an image path to replace it.
+// `logo` is the mark drawn in characters in the middle of the sky, and on the small tile in the index.
+// Any image with a transparent background works. `logoScale` evens out marks that look big or small.
+// `tile` sets the small tile's colours; set `icon` to an image path to use a finished icon instead.
 // `backdrop` is the soft colour wash behind the entry; set `photo` to an image path to replace it.
 const works = [
   {
@@ -59,6 +61,8 @@ const works = [
     group: "Building",
     description: "An iPhone assistant that listens to your day and quietly does the next thing.",
     href: "https://nudgy.run",
+    logo: "assets/logos/nudgy.png",
+    logoScale: 0.92,
     icon: null,
     tile: { letter: "N", background: "#7cc4f5", foreground: "#ffffff" },
     backdrop: ["#8fd0f2", "#3f8fd6", "#d9eefb", "#2f6fb8"],
@@ -71,6 +75,8 @@ const works = [
     kind: "Nonprofit, founder",
     description: "A nonprofit that helps young people land real internships at startups.",
     href: "https://axiompathways.org",
+    logo: "assets/logos/axiom.png",
+    logoScale: 1.08,
     icon: null,
     tile: { letter: "A", background: "#101010", foreground: "#ffffff" },
     backdrop: ["#c9c4b8", "#6f6a60", "#efece4", "#3a3833"],
@@ -87,6 +93,7 @@ const works = [
     group: "Online",
     description: "Where I post what I'm building.", // DRAFT
     href: "https://www.instagram.com/matty.park/",
+    logo: "assets/logos/instagram.svg",
     icon: null,
     tile: { letter: "I", background: "#e8618c", foreground: "#ffffff" },
     backdrop: ["#f3a6b9", "#d9577f", "#fbd9b0", "#8e4fb8"],
@@ -99,6 +106,8 @@ const works = [
     kind: "@Matty_park",
     description: "The longer videos.", // DRAFT
     href: "https://www.youtube.com/@Matty_park",
+    logo: "assets/logos/youtube.svg",
+    logoScale: 1.1,
     icon: null,
     tile: { letter: "Y", background: "#e5483f", foreground: "#ffffff" },
     backdrop: ["#f0b8a8", "#c9483c", "#f6e3cf", "#7a2f2a"],
@@ -111,6 +120,7 @@ const works = [
     kind: "mattypark",
     description: "The code, including this site.", // DRAFT
     href: "https://github.com/mattypark",
+    logo: "assets/logos/github.svg",
     icon: null,
     tile: { letter: "G", background: "#24292f", foreground: "#ffffff" },
     backdrop: ["#aab6c4", "#4d5866", "#e3e8ee", "#262c34"],
@@ -123,7 +133,7 @@ const workEntry = (work) => ({
   label: work.name,
   meta: work.meta,
   group: work.group,
-  drawing: { kind: "icon" },
+  drawing: work.logo ? { kind: "logo", src: work.logo, scale: work.logoScale ?? 1 } : { kind: "icon" },
   work,
 });
 
