@@ -11,7 +11,7 @@ import { el } from "./ui/dom.js";
 import { createGround } from "./ui/ground.js";
 import { createHeader } from "./ui/header.js";
 import { createHello } from "./ui/hello.js";
-import { tileImage } from "./ui/icons.js";
+import { logoTileImage, tileImage } from "./ui/icons.js";
 import { createIndexNav } from "./ui/index-nav.js";
 import { createPanel } from "./ui/panel.js";
 import { renderReadableCopy } from "./ui/readable.js";
@@ -61,10 +61,20 @@ async function boot() {
     new Promise((resolve) => window.setTimeout(resolve, FONT_WAIT_MS)),
   ]).catch(() => {});
 
-  const entries = rawEntries.map((entry) => ({
-    ...entry,
-    iconUrl: entry.work ? (entry.work.icon ?? tileImage(entry.work.tile)) : null,
-  }));
+  // The small tile beside each entry: a finished icon, the logo on its colour, or a letter.
+  const tileFor = async (work) => {
+    if (work.icon) return work.icon;
+    if (!work.logo) return tileImage(work.tile);
+    try {
+      return await logoTileImage(work.tile, work.logo);
+    } catch (error) {
+      console.warn(error.message);
+      return tileImage(work.tile);
+    }
+  };
+  const entries = await Promise.all(
+    rawEntries.map(async (entry) => ({ ...entry, iconUrl: entry.work ? await tileFor(entry.work) : null })),
+  );
   const drawings = entries.map((entry) =>
     entry.drawing.kind === "icon" ? { ...entry.drawing, src: entry.iconUrl } : entry.drawing,
   );

@@ -3,21 +3,62 @@ import { createFigure } from "../figure/logo.js";
 import { el, svg } from "./dom.js";
 
 const TILE_PIXELS = 192;
+const LOGO_SHARE = 0.64; // how much of the tile a logo may fill
 
-// A letter on a coloured rounded square, as a data URL. Stands in until a real icon is set.
-export function tileImage(tile) {
+// The coloured square every tile starts from, with a soft highlight for some tone.
+function tileBase(tile) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = TILE_PIXELS;
   const context = canvas.getContext("2d");
-  if (!context) return "";
+  if (!context) return null;
   context.fillStyle = tile.background;
   context.fillRect(0, 0, TILE_PIXELS, TILE_PIXELS);
-  // A soft highlight, so the tile has some tone for the character version to pick up.
   const glow = context.createRadialGradient(TILE_PIXELS * 0.3, TILE_PIXELS * 0.2, 0, TILE_PIXELS * 0.3, TILE_PIXELS * 0.2, TILE_PIXELS);
   glow.addColorStop(0, "rgb(255 255 255 / 0.28)");
   glow.addColorStop(1, "rgb(255 255 255 / 0)");
   context.fillStyle = glow;
   context.fillRect(0, 0, TILE_PIXELS, TILE_PIXELS);
+  return { canvas, context };
+}
+
+function loadImage(source) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error(`Could not load ${source}`));
+    image.src = source;
+  });
+}
+
+// The entry's logo on its tile, in the tile's foreground colour, as a data URL.
+export async function logoTileImage(tile, source) {
+  const image = await loadImage(source);
+  const base = tileBase(tile);
+  if (!base) return "";
+  const limit = TILE_PIXELS * LOGO_SHARE;
+  const fit = Math.min(limit / image.naturalWidth, limit / image.naturalHeight);
+  const width = Math.round(image.naturalWidth * fit);
+  const height = Math.round(image.naturalHeight * fit);
+
+  // Keep the logo's shape and replace its colour.
+  const mark = document.createElement("canvas");
+  mark.width = width;
+  mark.height = height;
+  const markContext = mark.getContext("2d");
+  markContext.drawImage(image, 0, 0, width, height);
+  markContext.globalCompositeOperation = "source-in";
+  markContext.fillStyle = tile.foreground;
+  markContext.fillRect(0, 0, width, height);
+
+  base.context.drawImage(mark, Math.round((TILE_PIXELS - width) / 2), Math.round((TILE_PIXELS - height) / 2));
+  return base.canvas.toDataURL("image/png");
+}
+
+// A letter on a coloured rounded square, as a data URL. Used when an entry has no logo.
+export function tileImage(tile) {
+  const base = tileBase(tile);
+  if (!base) return "";
+  const { canvas, context } = base;
   context.fillStyle = tile.foreground;
   context.font = `600 ${TILE_PIXELS * 0.62}px "Host Grotesk", ui-sans-serif, system-ui, sans-serif`;
   context.textAlign = "center";
