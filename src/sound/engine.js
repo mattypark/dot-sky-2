@@ -1,7 +1,7 @@
 // Every sound on the site is synthesised here with the Web Audio API: no audio files.
 // Browsers only allow sound after a click, tap or key press, so the engine unlocks on the first one.
 
-const STORAGE_KEY = "dot-sky-sound";
+const STORAGE_KEY = "dot-sky-2-sound";
 const MASTER_GAIN = 0.9;
 const AMBIENCE_GAIN = 0.135;
 const TICK_GAP_MS = 35;
