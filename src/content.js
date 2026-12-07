@@ -1,6 +1,7 @@
 // Every word and link on the site lives here. Change this file to make the site yours.
 // Facts come from Matthew's own portfolio copy (matthewportfolio/src/simple/content.js).
-// Lines marked DRAFT are stand-ins until he sends his own.
+// Lines marked DRAFT are stand-ins until he sends his own. The tagline, the line under it and the
+// list of what he is working on are his own words (2026-12-07).
 
 const BIRTHDAY = new Date(2010, 9, 12);
 
@@ -15,11 +16,11 @@ const AGE = ageToday();
 
 export const site = {
   name: "Matthew Park",
-  tagline: "I build things and ship them.", // DRAFT
-  description: `I'm Matthew Park, a ${AGE}-year-old kid from Kentucky. Founder of Nudgy and Axiom Pathways.`,
-  summary: `Matthew Park is a ${AGE}-year-old founder from Kentucky. He builds Nudgy, an iPhone assistant, and runs Axiom Pathways, a nonprofit that helps young people land internships at startups.`,
+  tagline: "I have no master, except the wind that blows free.",
+  description: `I'm Matthew Park, a ${AGE} Y/O Korean American working on Nudgy, Axiom Pathways and Terac.`,
+  summary: `Matthew Park is a ${AGE}-year-old Korean American. He is working on Nudgy, an iPhone assistant, Axiom Pathways, a nonprofit that helps young people land internships at startups, and Terac.`,
   email: "matthew.parkk0@gmail.com",
-  status: "Building Nudgy · Running Axiom Pathways",
+  status: "Building Nudgy · Running Axiom Pathways · Working on Terac",
   owner: "Matthew Park",
   year: 2026,
   about: {
@@ -33,8 +34,17 @@ export const strengths = [
   { title: "Design", body: "Apps and sites, start to finish." },
   { title: "Code", body: "iPhone, Mac and the web." },
   { title: "Content", body: "Building in public." },
-  { title: "Company", body: "Nudgy and Axiom Pathways." },
+  { title: "Company", body: "Nudgy, Axiom Pathways and Terac." },
 ];
+
+// The enter screen shown once the page has loaded.
+export const gate = {
+  click: "Click to enter",
+  tap: "Tap to enter",
+  soundOn: "Sound on",
+  soundOff: "Sound off",
+  label: "Enter the site",
+};
 
 export const people = [
   {
@@ -78,12 +88,25 @@ const works = [
     logo: "assets/logos/axiom.png",
     logoScale: 1.08,
     icon: null,
-    tile: { letter: "A", background: "#101010", foreground: "#ffffff" },
-    backdrop: ["#c9c4b8", "#6f6a60", "#efece4", "#3a3833"],
+    tile: { letter: "A", background: "#0a7d14", foreground: "#ffffff" },
+    backdrop: ["#a8d9a2", "#2c8f38", "#e2f4db", "#0f4f1d"],
     stats: [
       { value: "800+", label: "interns" },
       { value: "10+", label: "startups" },
     ],
+  },
+  {
+    id: "terac",
+    name: "Terac",
+    meta: "New",
+    kind: "In the works",
+    description: "Something I'm working on. More soon.", // DRAFT: he has not said what Terac is yet
+    href: null, // add the link when there is one
+    logo: null, // add a transparent PNG or SVG in assets/logos/ and it is drawn in the sky
+    icon: null,
+    tile: { letter: "T", background: "#22252b", foreground: "#ffffff" },
+    backdrop: ["#b9bfd9", "#5a6396", "#e4e7f3", "#272c4d"],
+    stats: [],
   },
   {
     id: "instagram",
@@ -156,8 +179,8 @@ export const chat = {
   questions: [
     {
       question: "What are you working on?",
-      keywords: ["building", "now", "next", "working on", "new", "focus", "current", "nudgy"],
-      answer: "Nudgy, an iPhone assistant that listens to your day and quietly does the next thing.",
+      keywords: ["building", "now", "next", "working on", "new", "focus", "current", "nudgy", "terac"],
+      answer: "Nudgy, an iPhone assistant that listens to your day and quietly does the next thing. Also Axiom Pathways and Terac.",
     },
     {
       question: "What is Axiom Pathways?",
