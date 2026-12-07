@@ -58,4 +58,4 @@ The layout and motion follow [lio.studio](https://lio.studio) by Lio Studio, whi
 
 Type is [Host Grotesk](https://fonts.google.com/specimen/Host+Grotesk), under the SIL Open Font License.
 
-Logos: the Nudgy mascot and the Axiom Pathways mark are Matthew's own. The Instagram, YouTube and GitHub shapes come from [Simple Icons](https://simpleicons.org/) (CC0). Those three marks are trademarks of their owners and are used here only to point at his accounts.
+Logos: the Nudgy mascot, the Axiom Pathways mark and the Terac mark are Matthew's own projects' marks. The Instagram, YouTube and GitHub shapes come from [Simple Icons](https://simpleicons.org/) (CC0). Those three marks are trademarks of their owners and are used here only to point at his accounts.

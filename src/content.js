@@ -102,10 +102,11 @@ const works = [
     kind: "In the works",
     description: "Something I'm working on. More soon.", // DRAFT: he has not said what Terac is yet
     href: null, // add the link when there is one
-    logo: null, // add a transparent PNG or SVG in assets/logos/ and it is drawn in the sky
+    logo: "assets/logos/terac.png",
+    logoScale: 1.05,
     icon: null,
-    tile: { letter: "T", background: "#22252b", foreground: "#ffffff" },
-    backdrop: ["#b9bfd9", "#5a6396", "#e4e7f3", "#272c4d"],
+    tile: { letter: "T", background: "#1414f5", foreground: "#ffffff" },
+    backdrop: ["#aab6ff", "#2424ee", "#e0e5ff", "#0a0a86"],
     stats: [],
   },
   {
