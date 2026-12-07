@@ -66,6 +66,17 @@ try {
   check("arrow key moves to the next entry", second !== homeLabel && Boolean(second), `active: ${second}`);
   check("details panel follows the entry", (await panelTitle()) === second, `panel: ${await panelTitle()}`);
   check("backdrop shows for a work entry", await read(`document.querySelector('.backdrop').dataset.visible === 'true'`));
+
+  // The logo in the middle: hovering lights it, clicking opens the entry's link.
+  const logoState = () => read(`document.getElementById('app').dataset.logo`);
+  await sleep(900);
+  await read(`(() => { window.__opened = null; window.open = (url) => { window.__opened = url; return null; }; return true; })()`);
+  await page.move(720, 378);
+  check("hovering the logo marks it as a link", await waitFor(`document.getElementById('app').dataset.logo === 'link'`, 3000), await logoState());
+  await page.click(720, 378);
+  check("clicking the logo opens the entry's link", (await read(`window.__opened`)) === "https://nudgy.run", String(await read(`window.__opened`)));
+  await page.move(720, 120);
+  check("moving off the logo clears it", await waitFor(`document.getElementById('app').dataset.logo === 'off'`, 3000), await logoState());
   check("first move hides the scroll hint", await read(`document.getElementById('app').dataset.moved === 'true'`));
 
   await sleep(400);
