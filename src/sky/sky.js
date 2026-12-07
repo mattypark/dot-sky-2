@@ -246,8 +246,10 @@ export function createSky(canvas, { drawings, helloHeight, onReady }) {
       state.active = index;
     },
     // share: 0..1 of the screen height that stays sky; 1 means all of it.
-    setHorizon(share) {
+    // `immediate` jumps there instead of easing, for a sweep the caller times itself.
+    setHorizon(share, immediate = false) {
       state.horizonTarget = share;
+      if (immediate) horizon = share >= 1 ? 1.2 : share;
     },
     setSkyAlpha(alpha) {
       state.skyAlphaTarget = alpha;

@@ -5,9 +5,11 @@ import { bindInput } from "./input.js";
 import { helloHeight, helloInset, isPhone } from "./layout.js";
 import { createSky } from "./sky/sky.js";
 import { sound as getSound } from "./sound/engine.js";
+import { playOpening } from "./sound/opening.js";
 import { createStore } from "./state.js";
 import { createBackdrop } from "./ui/backdrop.js";
-import { el } from "./ui/dom.js";
+import { el, reducedMotion } from "./ui/dom.js";
+import { createGate, introVariant } from "./ui/gate.js";
 import { createGround } from "./ui/ground.js";
 import { createHeader } from "./ui/header.js";
 import { createHello } from "./ui/hello.js";
@@ -20,6 +22,9 @@ const MIN_LOADER_MS = 800;
 const MAX_LOADER_MS = 5000;
 const FONT_WAIT_MS = 1500;
 const GROUND_PAINT_DELAY_MS = 1500;
+// Opening B: how long the sky takes to come down the screen, and how long the plane's take-off lasts.
+const SKY_SWEEP_MS = 1700;
+const LOADER_EXIT_MS = { a: 700, b: 1300 };
 // Room the sign-off, people cards and gaps need under the chat on a phone.
 const PHONE_CHAT_RESERVE = 248;
 
@@ -119,31 +124,62 @@ async function boot() {
 
   let skyReady = false;
   let waitedEnough = false;
+  let invited = false;
   let revealed = false;
+  const variant = introVariant();
+  app.dataset.intro = variant;
   const sky = createSky(canvas, {
     drawings,
     helloHeight,
     onReady: () => {
       skyReady = true;
-      reveal();
+      invite();
     },
   });
+  const gate = createGate({ loader, sound, variant, onEnter: enter });
 
-  function reveal() {
-    if (revealed || !skyReady || !waitedEnough) return;
+  // Loaded: wait for the visitor's press, which is what lets the sound start.
+  function invite() {
+    if (invited || !skyReady || !waitedEnough) return;
+    invited = true;
+    gate.show();
+  }
+
+  // Opening B: the sky starts off-screen and comes down in characters.
+  function sweepSkyDown() {
+    const started = performance.now();
+    sky.setHorizon(0, true);
+    const frame = (now) => {
+      const time = Math.min(1, (now - started) / SKY_SWEEP_MS);
+      const eased = time < 0.5 ? 4 * time ** 3 : 1 - (-2 * time + 2) ** 3 / 2;
+      if (time < 1) {
+        sky.setHorizon(eased * 0.999, true);
+        requestAnimationFrame(frame);
+      } else {
+        sky.setHorizon(store.index === HELLO_INDEX ? 1 - helloHeight() / window.innerHeight : 1);
+      }
+    };
+    requestAnimationFrame(frame);
+  }
+
+  function enter() {
+    if (revealed) return;
     revealed = true;
-    loader.classList.add("loader--out");
+    sound.unlock();
+    playOpening(sound, variant);
+    if (variant === "b" && !reducedMotion()) sweepSkyDown();
+    gate.leave();
     app.dataset.revealed = "true";
     sky.reveal();
-    window.setTimeout(() => loader.remove(), 700);
+    window.setTimeout(() => loader.remove(), LOADER_EXIT_MS[variant]);
   }
   window.setTimeout(() => {
     waitedEnough = true;
-    reveal();
+    invite();
   }, MIN_LOADER_MS);
   window.setTimeout(() => {
     skyReady = true;
-    reveal();
+    invite();
   }, MAX_LOADER_MS);
 
   function render(index) {
