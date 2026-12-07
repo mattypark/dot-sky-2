@@ -29,7 +29,19 @@ try {
   await page.viewport(1440, 900);
   await page.goto(server.url);
 
-  check("loader lifts and the page is revealed", await waitFor(`document.getElementById('app').dataset.revealed === 'true'`));
+  // The page loads, then waits for one press: that press is what allows sound to start.
+  const invited = `document.querySelector('.loader')?.dataset.ready === 'true'`;
+  check("enter screen appears once the page has loaded", await waitFor(invited));
+  await page.wheel(700, 400, 240);
+  await sleep(500);
+  check(
+    "nothing moves before entering",
+    await read(`document.getElementById('app').dataset.revealed === 'false' && document.getElementById('app').dataset.moved === 'false'`),
+  );
+  await page.click(720, 450);
+  check("one click enters and the page is revealed", await waitFor(`document.getElementById('app').dataset.revealed === 'true'`));
+  check("the opening sound plays on that click", await waitFor(`document.documentElement.dataset.opening === 'a'`, 3000));
+  check("enter screen is gone afterwards", await waitFor(`document.querySelector('.loader') === null`, 4000));
   check("sky is drawn with WebGL", await read(`document.querySelector('canvas.sky') !== null`));
   const entryCount = await read(`document.querySelectorAll('.index__item').length`);
   check("index lists every entry", entryCount >= 3, `found ${entryCount}`);
@@ -39,7 +51,13 @@ try {
     await read(`document.querySelector('canvas.sky').dataset.drawn`),
   );
   const logoTiles = await read(`[...document.querySelectorAll('.index__item img.entry-icon')].filter((image) => image.complete && image.naturalWidth > 0).length`);
-  check("index tiles carry the logos", logoTiles === 5, `loaded ${logoTiles}`);
+  check("index tiles are drawn", logoTiles === 6, `loaded ${logoTiles}`);
+  check(
+    "home shows his own line",
+    (await panelTitle()) === "I have no master, except the wind that blows free.",
+    await panelTitle(),
+  );
+  check("Terac is in the index", await read(`[...document.querySelectorAll('.index__label')].some((label) => label.textContent === 'Terac')`));
   const homeLabel = await activeLabel();
 
   await page.key("ArrowDown");
@@ -112,6 +130,8 @@ try {
   // Phone layout.
   await page.viewport(375, 812, { mobile: true, scale: 2 });
   await page.goto(server.url);
+  await waitFor(invited);
+  await page.click(187, 400);
   await waitFor(`document.getElementById('app').dataset.revealed === 'true'`);
   await sleep(500);
   check("phone: index is a horizontal row", await read(`getComputedStyle(document.querySelector('.index__list')).display === 'flex'`));
@@ -123,6 +143,15 @@ try {
     "phone: details sit above the index row",
     await read(`document.querySelector('.panel').getBoundingClientRect().bottom <= document.querySelector('.index').getBoundingClientRect().top + 1`),
   );
+
+  // The second opening: the plane takes off and the sky sweeps down. A key press enters too.
+  await page.viewport(1440, 900);
+  await page.goto(`${server.url}?intro=b`);
+  await waitFor(invited);
+  await page.key("Enter");
+  check("opening B: a key press enters", await waitFor(`document.getElementById('app').dataset.revealed === 'true'`));
+  check("opening B: its own sound plays", await waitFor(`document.documentElement.dataset.opening === 'b'`, 3000));
+  check("opening B: the plane has left", await waitFor(`document.querySelector('.loader') === null`, 4000));
 
   const undrawn = page.logs.filter((line) => line.includes("could not draw") || line.includes("Could not load"));
   check("every logo loaded", undrawn.length === 0, undrawn.join(" | "));

@@ -64,3 +64,17 @@ Matthew's ask: a second copy with its own repo where the middle shows the real l
 - Sources: the Nudgy mascot from the Nudgy repo's `brand/` folder; the Axiom Pathways mark cropped from the logo on axiompathways.org; Instagram, YouTube and GitHub shapes from Simple Icons (CC0).
 
 Board: `build/screenshots/dot-sky-vs-dot-sky-2-board.png` (not committed), the first version beside this one.
+
+## Opening (2026-12-07)
+
+Matthew's note: "the sound doesn't work until I'm 3 seconds into the website. Make there be a beginning sound animation." Sound was waiting on his first click, which browsers require. The page now asks for that click up front.
+
+| | A (default) | B (`?intro=b`) |
+| --- | --- | --- |
+| Enter screen | plane, "Click to enter", "Sound on" with four moving bars | the same |
+| On the press | screen fades over 0.6s; clouds grow in over 1.8s | the plane winds up and flies off to the top right in 1.15s; the sky comes down the screen in characters over 1.7s |
+| Sound | rising air, four notes going up (E, G sharp, B, E), then the sparkle | paper flaps, wind passing left to right, four notes (D, F sharp, A, D), then the sparkle |
+
+Keys and scrolling do nothing until the visitor has entered. Any key enters. With reduced motion the press reveals the page with no sweep.
+
+Also on 12-07: his own tagline and line under it, a Terac entry (placeholder words until he says what it is), and Axiom Pathways in the green of its logo.
