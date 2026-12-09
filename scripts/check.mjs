@@ -1,6 +1,6 @@
 // Drives the real page in headless Chrome and checks that it behaves.
 // Run from the project root: node scripts/check.mjs
-// Needs Google Chrome installed. Starts and stops its own server and browser.
+// Needs Google Chrome installed. Starts and stops its own server and browser. Sends nothing anywhere.
 import { launch, sleep } from "./lib/cdp.mjs";
 import { serve } from "./lib/serve.mjs";
 
@@ -19,29 +19,87 @@ const panelTitle = () => read(`document.querySelector('.panel__slot .panel__titl
 const waitFor = async (expression, timeout = 12000) => {
   const started = Date.now();
   while (Date.now() - started < timeout) {
-    if (await read(expression)) return true;
+    if (await read(expression).catch(() => false)) return true;
     await sleep(100);
   }
   return false;
 };
 
+const revealed = `document.getElementById('app').dataset.revealed === 'true'`;
+const onHello = `document.getElementById('app').dataset.hello === 'true'`;
+const invited = `document.querySelector('.loader')?.dataset.ready === 'true'`;
+
+// ---- Helpers for the say-hello box ---------------------------------------------------
+
+const press = (text) =>
+  read(`(() => {
+    const node = [...document.querySelectorAll('.chat button, .chat a')].find((item) => item.textContent.trim() === ${JSON.stringify(text)});
+    if (!node) return false;
+    node.click();
+    return true;
+  })()`);
+const field = `[...document.querySelectorAll('.chat__input')].find((item) => !item.hidden)`;
+const type = (text) =>
+  read(`(() => {
+    const field = ${field};
+    field.value = ${JSON.stringify(text)};
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+const submit = () => read(`document.querySelector('.chat__form').requestSubmit()`);
+const answer = async (text) => {
+  await type(text);
+  await submit();
+  await sleep(150);
+};
+const said = (text) => `[...document.querySelectorAll('.chat__text')].some((item) => item.textContent.includes(${JSON.stringify(text)}))`;
+const fieldFocused = () => read(`document.activeElement === ${field}`);
+const centreOf = (selector) =>
+  read(`(() => {
+    const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+
+async function openHello(query = "") {
+  await page.goto(`${server.url}${query}`);
+  await sleep(300);
+  await waitFor(revealed);
+  await sleep(900);
+  await page.key("End");
+  await waitFor(onHello);
+  await sleep(1200);
+}
+
+// Stands in for the full site's API: says it exists, records what is posted, sends nothing.
+// An address of fail@example.com is refused, the way a broken relay would be.
+const STAND_IN = `
+  window.__posts = [];
+  document.addEventListener("DOMContentLoaded", () => {
+    const meta = document.createElement("meta");
+    meta.name = "sky:api";
+    meta.content = "/api";
+    document.head.append(meta);
+  });
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (url, init) => {
+    if (!String(url).startsWith("/api/")) return realFetch(url, init);
+    const body = JSON.parse(init.body);
+    window.__posts.push({ url: String(url), body });
+    const failed = body.email === "fail@example.com";
+    return Promise.resolve(new Response(JSON.stringify({ success: !failed }), { status: failed ? 502 : 200 }));
+  };
+`;
+const MESSAGE = "Hello from the checks, with enough words to be a real note.";
+
 try {
   await page.viewport(1440, 900);
   await page.goto(server.url);
 
-  // The page loads, then waits for one press: that press is what allows sound to start.
-  const invited = `document.querySelector('.loader')?.dataset.ready === 'true'`;
-  check("enter screen appears once the page has loaded", await waitFor(invited));
-  await page.wheel(700, 400, 240);
-  await sleep(500);
-  check(
-    "nothing moves before entering",
-    await read(`document.getElementById('app').dataset.revealed === 'false' && document.getElementById('app').dataset.moved === 'false'`),
-  );
+  // The page opens on its own: the plane, then the site comes in around it.
+  check("the page opens on its own once it has loaded", await waitFor(revealed));
+  check("no opening sound before a press", (await read(`document.documentElement.dataset.opening ?? ''`)) === "");
   await page.click(720, 450);
-  check("one click enters and the page is revealed", await waitFor(`document.getElementById('app').dataset.revealed === 'true'`));
-  check("the opening sound plays on that click", await waitFor(`document.documentElement.dataset.opening === 'a'`, 3000));
-  check("enter screen is gone afterwards", await waitFor(`document.querySelector('.loader') === null`, 4000));
+  check("the opening sound plays on the first press", await waitFor(`document.documentElement.dataset.opening === 'a'`, 3000));
+  check("the first screen is gone afterwards", await waitFor(`document.querySelector('.loader') === null`, 4000));
   check("sky is drawn with WebGL", await read(`document.querySelector('canvas.sky') !== null`));
   const entryCount = await read(`document.querySelectorAll('.index__item').length`);
   check("index lists every entry", entryCount >= 3, `found ${entryCount}`);
@@ -91,12 +149,30 @@ try {
 
   await page.key("End");
   await sleep(1600);
-  check("End opens the hello screen", await read(`document.getElementById('app').dataset.hello === 'true'`));
+  check("End opens the hello screen", await read(onHello));
   check(
     "header button offers the way back",
     await read(`document.querySelector('.pill-button').getAttribute('aria-label') === 'Back to the sky'`),
   );
   check("ground is painted", await read(`document.querySelector('.ground__canvas').width > 0`));
+
+  // The card bottom right: his photo, and a click that reaches it.
+  check("the person card shows his photo", await waitFor(`document.querySelector('img.person__photo')?.naturalWidth > 0`, 4000));
+  const card = await centreOf(".person");
+  check(
+    "a click on the person card lands on the card",
+    await read(`Boolean(document.elementFromPoint(${card.x}, ${card.y})?.closest('.person'))`),
+    await read(`document.elementFromPoint(${card.x}, ${card.y})?.className`),
+  );
+  check("the person card opens his Instagram", await read(`document.querySelector('.person').href === 'https://www.instagram.com/matty.park/'`));
+
+  // The ball: a hover sends it up, gravity brings it back to rest.
+  const ballState = () => read(`document.querySelector('.ball-spot').dataset.state`);
+  const ball = await centreOf(".ball");
+  await page.move(ball.x, ball.y);
+  check("the ball leaves the grass when touched", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'air'`, 1500), await ballState());
+  await page.move(ball.x, ball.y - 200);
+  check("the ball comes back to rest", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest'`, 5000), await ballState());
 
   // A suggested question gets its written answer.
   const firstChip = await read(`document.querySelector('.chat__chip')?.textContent`);
@@ -107,12 +183,7 @@ try {
   check("the answer has words", answerLength > 20, `length ${answerLength}`);
 
   // Something it can't answer is handed to email.
-  await read(`(() => {
-    const input = document.querySelector('.chat__input');
-    input.value = 'zzqx unrelated';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    document.querySelector('.chat__form').requestSubmit();
-  })()`);
+  await answer("zzqx unrelated");
   check(
     "an unknown question is handed to email",
     await waitFor(`document.querySelector('.chat__mail')?.textContent.includes('Email me your question')`, 8000),
@@ -122,11 +193,22 @@ try {
     await read(`decodeURIComponent(document.querySelector('.chat__mail').href).includes('zzqx unrelated')`),
   );
 
+  // This repo has no API, so a message ends in the visitor's own email app.
+  check("no API here: no privacy link", await read(`document.querySelector('.hello__privacy') === null`));
+  await press("Send me a message");
+  await answer(MESSAGE);
+  check(
+    "no API here: the message is handed to email",
+    await waitFor(`decodeURIComponent(document.querySelector('.chat__mail')?.href ?? '').includes(${JSON.stringify(MESSAGE)})`, 3000),
+  );
+  await press("Done");
+
+  await read(`document.activeElement?.blur()`);
   await page.key("Escape");
   await sleep(600);
   check("Escape leaves the hello screen", await read(`document.getElementById('app').dataset.hello === 'false'`));
 
-  // Sound: unlocked by the key presses above, and switchable.
+  // Sound: unlocked by the presses above, and switchable.
   const soundState = await read(`import('/src/sound/engine.js').then(({ sound }) => {
     const engine = sound();
     engine.tick();
@@ -138,12 +220,80 @@ try {
   check("sound button mutes", await read(`document.querySelector('.round-button').getAttribute('aria-pressed') === 'false'`));
   await read(`document.querySelector('.round-button').click()`);
 
+  // ---- The say-hello box where there is an API (stand-in: nothing leaves this machine) ----
+  const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", { source: STAND_IN });
+  await openHello();
+  check("with an API: the privacy link shows", await read(`document.querySelector('.hello__privacy')?.getAttribute('href') === '/privacy'`));
+  check("the hidden field is out of reach", await read(`(() => { const trap = document.querySelector('.chat__trap'); return trap.tabIndex === -1 && trap.getAttribute('aria-hidden') === 'true' && trap.getBoundingClientRect().right < 0; })()`));
+
+  await press("Send me a message");
+  check("A: the message field takes the focus", await fieldFocused());
+  await type(MESSAGE);
+  await read(`${field}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await sleep(150);
+  check("A: Enter moves on to the name", await read(said("Who's it from?")) && (await fieldFocused()));
+  await answer("Check Runner");
+  await answer("not-an-email");
+  check("A: a wrong email is named in a sentence", await read(`document.querySelector('.chat__error')?.textContent === "That email doesn't look right."`));
+  check("A: the wrong email stays in the field", (await read(`${field}.value`)) === "not-an-email");
+  check("A: nothing is posted for a wrong email", (await read(`window.__posts.length`)) === 0);
+  await answer("check@example.com");
+  check("A: the message is sent and says so", await waitFor(said("Sent. I'll write back to check@example.com."), 6000));
+  const sent = await read(`window.__posts[0]`);
+  check(
+    "A: the post carries name, email and message",
+    sent?.url === "/api/message" && sent.body.name === "Check Runner" && sent.body.email === "check@example.com" && sent.body.message === MESSAGE,
+    JSON.stringify(sent),
+  );
+  check("A: the hidden field goes empty and the wait is honest", sent?.body.website === "" && sent.body.elapsed >= 3000, JSON.stringify(sent?.body));
+
+  await press("Send me a message");
+  await answer(MESSAGE);
+  await answer("Check Runner");
+  await answer("fail@example.com");
+  check("A: a failed send says so", await waitFor(said("That didn't send. Your message is still here."), 6000));
+  check("A: a failed send offers to try again", await read(`[...document.querySelectorAll('.chat button')].some((item) => item.textContent === 'Try again')`));
+  await press("Change it");
+  check("A: the message is still there after a failed send", (await read(`${field}.value`)) === MESSAGE);
+
+  // Version B: a menu, the topic first, the note shown before it goes.
+  await openHello("?hello=b");
+  await read(`window.__posts.length = 0`);
+  const options = await read(`[...document.querySelectorAll('.chat__option')].map((item) => item.textContent)`);
+  check("B: the menu offers four things", options.join(" | ") === "Send a message | Book a call | Get the newsletter | Ask a question", options.join(" | "));
+  await press("Book a call");
+  check("B: the call button goes to the call page", await read(`document.querySelector('.chat__mail')?.getAttribute('href') === '/call'`));
+  await press("Back");
+  await press("Send a message");
+  await press("Nudgy");
+  await answer(MESSAGE);
+  await answer("Check Runner");
+  await answer("check@example.com");
+  check("B: the note is shown before it goes", await read(`document.querySelector('.chat__letter-text')?.textContent === ${JSON.stringify(MESSAGE)}`));
+  check("B: nothing is posted before Send", (await read(`window.__posts.length`)) === 0);
+  await press("Send");
+  check("B: the message is sent and says so", await waitFor(said("Sent. I'll write back to check@example.com."), 6000));
+  check("B: the topic goes with it", (await read(`window.__posts[0]?.body.topic`)) === "Nudgy");
+  await press("Back");
+  await press("Get the newsletter");
+  await answer("check@example.com");
+  check("B: the newsletter sign-up says so", await waitFor(said("You're on the list."), 4000));
+  check("B: the sign-up goes to its own address", (await read(`window.__posts[1]?.url`)) === "/api/subscribe");
+
+  // Version B of the ball: it can be picked up and dropped.
+  await openHello("?ball=b");
+  const carried = await centreOf(".ball");
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: carried.x, y: carried.y, button: "left", clickCount: 1 });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: carried.x + 30, y: carried.y - 90, button: "left" });
+  await sleep(120);
+  check("ball B: it can be picked up", (await ballState()) === "held", await ballState());
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: carried.x + 30, y: carried.y - 90, button: "left", clickCount: 1 });
+  check("ball B: let go, it falls and comes to rest", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest'`, 6000), await ballState());
+
   // Phone layout.
   await page.viewport(375, 812, { mobile: true, scale: 2 });
   await page.goto(server.url);
-  await waitFor(invited);
-  await page.click(187, 400);
-  await waitFor(`document.getElementById('app').dataset.revealed === 'true'`);
+  await waitFor(revealed);
   await sleep(500);
   check("phone: index is a horizontal row", await read(`getComputedStyle(document.querySelector('.index__list')).display === 'flex'`));
   check(
@@ -154,13 +304,48 @@ try {
     "phone: details sit above the index row",
     await read(`document.querySelector('.panel').getBoundingClientRect().bottom <= document.querySelector('.index').getBoundingClientRect().top + 1`),
   );
+  await openHello("?hello=b");
+  await press("Send a message");
+  await press("Nudgy");
+  await answer(MESSAGE);
+  await answer("Check Runner");
+  await answer("check@example.com");
+  check(
+    "phone: the box stays on screen with the note in it",
+    await read(`(() => {
+      const box = document.querySelector('.hello__card').getBoundingClientRect();
+      const people = document.querySelector('.hello__people').getBoundingClientRect();
+      return box.top >= 0 && box.right <= window.innerWidth && box.bottom <= people.top && document.documentElement.scrollWidth <= window.innerWidth;
+    })()`),
+  );
+  // Tablet: the box on the left must stop short of the ball and the name in the middle.
+  await page.viewport(768, 1024);
+  await openHello();
+  check(
+    "tablet: the box ends short of the sign-off",
+    await read(`document.querySelector('.hello__card').getBoundingClientRect().right < document.querySelector('.hello__name').getBoundingClientRect().left`),
+  );
+  await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+
+  // The earlier way in: the page waits for one press, which starts the sound too.
+  await page.viewport(1440, 900);
+  await page.goto(`${server.url}?enter=click`);
+  check("click to enter: the invitation appears", await waitFor(invited));
+  await page.wheel(700, 400, 240);
+  await sleep(500);
+  check(
+    "click to enter: nothing moves before entering",
+    await read(`document.getElementById('app').dataset.revealed === 'false' && document.getElementById('app').dataset.moved === 'false'`),
+  );
+  await page.click(720, 450);
+  check("click to enter: one click enters", await waitFor(revealed));
+  check("click to enter: the sound plays on that click", await waitFor(`document.documentElement.dataset.opening === 'a'`, 3000));
 
   // The second opening: the plane takes off and the sky sweeps down. A key press enters too.
-  await page.viewport(1440, 900);
-  await page.goto(`${server.url}?intro=b`);
+  await page.goto(`${server.url}?intro=b&enter=click`);
   await waitFor(invited);
   await page.key("Enter");
-  check("opening B: a key press enters", await waitFor(`document.getElementById('app').dataset.revealed === 'true'`));
+  check("opening B: a key press enters", await waitFor(revealed));
   check("opening B: its own sound plays", await waitFor(`document.documentElement.dataset.opening === 'b'`, 3000));
   check("opening B: the plane has left", await waitFor(`document.querySelector('.loader') === null`, 4000));
 
@@ -168,6 +353,15 @@ try {
   check("every logo loaded", undrawn.length === 0, undrawn.join(" | "));
   const errors = page.logs.filter((line) => line.startsWith("exception") || line.startsWith("error"));
   check("no console errors", errors.length === 0, errors.join(" | "));
+
+  // When the page can't start, or breaks later, a box says so.
+  await page.goto(`${server.url}?trouble=load`);
+  check("a page that can't start says so and offers to try again", await waitFor(`document.querySelector('.trouble[data-kind="load"] .trouble__retry') !== null`, 5000));
+  check("the try-again button has the focus", await read(`document.activeElement?.className === 'trouble__retry'`));
+  await page.goto(`${server.url}?trouble=late`);
+  await waitFor(`document.querySelector('.trouble[data-kind="late"]') !== null`, 5000);
+  await read(`document.querySelector('.trouble__dismiss').click()`);
+  check("a later error can be dismissed", await read(`document.querySelector('.trouble') === null`));
 } finally {
   await page.close();
   server.close();
