@@ -241,7 +241,8 @@ try {
   check("A: the wrong email stays in the field", (await read(`${field}.value`)) === "not-an-email");
   check("A: nothing is posted for a wrong email", (await read(`window.__posts.length`)) === 0);
   await answer("check@example.com");
-  check("A: the message is sent and says so", await waitFor(said("Sent. I'll write back to check@example.com."), 6000));
+  check("A: while it sends, the plane sits in the middle of its guide lines", await waitFor(`document.querySelector('.sending[data-look="a"] .sending__plane svg') !== null && document.querySelectorAll('.sending__guide').length >= 5`, 2000));
+  check("A: the message is sent and says so", await waitFor(said("Sent. I'll write back to check@example.com."), 10000));
   const sent = await read(`window.__posts[0]`);
   check(
     "A: the post carries name, email and message",
@@ -254,7 +255,7 @@ try {
   await answer(MESSAGE);
   await answer("Check Runner");
   await answer("fail@example.com");
-  check("A: a failed send says so", await waitFor(said("That didn't send. Your message is still here."), 6000));
+  check("A: a failed send says so", await waitFor(said("That didn't send. Your message is still here."), 10000));
   check("A: a failed send offers to try again", await read(`[...document.querySelectorAll('.chat button')].some((item) => item.textContent === 'Try again')`));
   await press("Change it");
   check("A: the message is still there after a failed send", (await read(`${field}.value`)) === MESSAGE);
@@ -275,13 +276,22 @@ try {
   check("B: the note is shown before it goes", await read(`document.querySelector('.chat__letter-text')?.textContent === ${JSON.stringify(MESSAGE)}`));
   check("B: nothing is posted before Send", (await read(`window.__posts.length`)) === 0);
   await press("Send");
-  check("B: the message is sent and says so", await waitFor(said("Sent. I'll write back to check@example.com."), 6000));
+  check("B: the message is sent and says so", await waitFor(said("Sent. I'll write back to check@example.com."), 10000));
   check("B: the topic goes with it", (await read(`window.__posts[0]?.body.topic`)) === "Nudgy");
   await press("Back");
   await press("Get the newsletter");
   await answer("check@example.com");
-  check("B: the newsletter sign-up says so", await waitFor(said("You're on the list."), 4000));
+  check("B: the newsletter sign-up says so", await waitFor(said("You're on the list."), 8000));
   check("B: the sign-up goes to its own address", (await read(`window.__posts[1]?.url`)) === "/api/subscribe");
+
+  // The second sending animation: rings and a bold arc around the plane.
+  await openHello("?send=b");
+  await press("Send me a message");
+  await answer(MESSAGE);
+  await answer("Check Runner");
+  await answer("check@example.com");
+  check("sending B: rings turn around the plane", await waitFor(`document.querySelector('.sending[data-look="b"] .sending__arc') !== null && document.querySelector('.sending__plane svg') !== null`, 2000));
+  check("sending B: the message still arrives", await waitFor(said("Sent. I'll write back to check@example.com."), 10000));
 
   // Version B of the ball: it can be picked up and dropped.
   await openHello("?ball=b");

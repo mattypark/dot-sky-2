@@ -203,6 +203,32 @@ try {
     await sleep(3400);
   });
 
+  // ---- The moment a message is sent: the plane among its guide lines, in both looks ---------
+  const fill = async (text) => {
+    await read(`(() => {
+      const field = [...document.querySelectorAll('.chat__input')].find((item) => !item.hidden);
+      field.value = ${JSON.stringify("__TEXT__")};
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`.replace('"__TEXT__"', JSON.stringify(text)));
+  };
+  for (const look of ["a", "b"]) {
+    await openHello(look === "b" ? "?send=b" : "");
+    await press("Send me a message");
+    await sleep(500);
+    for (const text of [MESSAGE, "Dana Reyes"]) {
+      await fill(text);
+      await submit();
+      await sleep(500);
+    }
+    await fill("dana@reyes.studio");
+    await sleep(1600);
+    await record(`sending-${look}`, CHAT, async () => {
+      await sleep(500);
+      await submit();
+      await sleep(4600);
+    });
+  }
+
   // Last on purpose: after these two, Chrome has stopped answering when asked for the hello screen.
   // ---- The opening --------------------------------------------------------------------
   // Start from an empty page, so the clip does not open on whatever was on screen before.
