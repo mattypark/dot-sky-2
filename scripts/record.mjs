@@ -1,0 +1,229 @@
+// Records the parts of the site that move, for the design boards: the ball, the opening and the
+// say-hello box. Headless Chrome with the Mac's own graphics, frames stitched by ffmpeg.
+// Run from the project root:
+//   node scripts/record.mjs                    this repo, with a stand-in for the API
+//   node scripts/record.mjs --base http://127.0.0.1:4794/   a running copy of the full site
+//   node scripts/record.mjs --only ball
+// Files land in build/screenshots/motion/<name>.mp4 and .gif. Nothing is sent anywhere.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { launch, sleep } from "./lib/cdp.mjs";
+import { serve } from "./lib/serve.mjs";
+
+const WIDTH = 1440;
+const HEIGHT = 900;
+const GIF_FPS = 20;
+const MESSAGE = "Hey Matthew, I run a small design studio in Austin. Want to talk about Nudgy?";
+const TYPING_MS = 28;
+
+const args = process.argv.slice(2);
+const option = (name) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : null);
+const root = new URL("..", import.meta.url).pathname;
+const outDir = option("out") ?? `${root}build/screenshots/motion`;
+const only = option("only");
+
+// Same stand-in as shoot.mjs: says there is an API and answers it without a network.
+const STAND_IN = `
+  document.addEventListener("DOMContentLoaded", () => {
+    const meta = document.createElement("meta");
+    meta.name = "sky:api";
+    meta.content = "/api";
+    document.head.append(meta);
+  });
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (url, init) => {
+    if (!String(url).startsWith("/api/")) return realFetch(url, init);
+    return Promise.resolve(new Response(JSON.stringify({ success: true }), { status: 200 }));
+  };
+`;
+
+const server = option("base") ? null : await serve(root);
+const base = option("base") ?? server.url;
+const page = await launch({ gpu: true });
+
+let frames = null;
+page.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+  frames?.push({ data, at: metadata.timestamp });
+  page.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+});
+
+const read = (expression) => page.evaluate(expression);
+
+async function waitFor(expression, timeout = 20000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    if (await read(expression).catch(() => false)) return;
+    await sleep(50);
+  }
+  throw new Error(`timed out waiting for ${expression}`);
+}
+
+async function openHello(query = "") {
+  await page.goto(`${base}${query}`);
+  await sleep(300);
+  await waitFor(`document.getElementById('app').dataset.revealed === 'true'`);
+  await sleep(1500);
+  await page.key("End");
+  await waitFor(`getComputedStyle(document.querySelector('.hello__chat')).opacity === '1'`);
+  await sleep(2200);
+}
+
+const centreOf = (selector) =>
+  read(`(() => {
+    const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+const mouse = (type, x, y, extra = {}) => page.send("Input.dispatchMouseEvent", { type, x, y, ...extra });
+const press = (text) =>
+  read(`[...document.querySelectorAll('.chat button, .chat a')].find((item) => item.textContent.trim() === ${JSON.stringify(text)}).click()`);
+const submit = () => read(`document.querySelector('.chat__form').requestSubmit()`);
+
+// Types into the box one letter at a time, the way it looks when a person does it.
+async function typeOut(text) {
+  for (let length = 1; length <= text.length; length++) {
+    await read(`(() => {
+      const field = [...document.querySelectorAll('.chat__input')].find((item) => !item.hidden);
+      field.value = ${JSON.stringify(text.slice(0, length))};
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await sleep(TYPING_MS);
+  }
+  await sleep(450);
+}
+
+async function answer(text) {
+  await typeOut(text);
+  await submit();
+  await sleep(900);
+}
+
+// Records what `action` does. `crop` is the part of the screen to keep: { x, y, width, height }.
+async function record(name, crop, action) {
+  if (only && !name.includes(only)) return;
+  const dir = `${outDir}/frames-${name}`;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  frames = [];
+  await page.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 });
+  await action();
+  await page.send("Page.stopScreencast");
+  const taken = frames;
+  frames = null;
+
+  // Each frame is held until the next one arrived, so the clip plays at the speed it happened.
+  const list = taken.map((frame, index) => {
+    const file = `${dir}/${String(index).padStart(5, "0")}.jpg`;
+    writeFileSync(file, Buffer.from(frame.data, "base64"));
+    const held = index < taken.length - 1 ? taken[index + 1].at - frame.at : 0.3;
+    return `file '${file}'\nduration ${Math.max(held, 0.001).toFixed(4)}`;
+  });
+  writeFileSync(`${dir}/list.txt`, `${list.join("\n")}\nfile '${dir}/${String(taken.length - 1).padStart(5, "0")}.jpg'\n`);
+
+  const cut = `crop=${crop.width}:${crop.height}:${crop.x}:${crop.y}`;
+  const ffmpeg = (...rest) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...rest]);
+  ffmpeg("-f", "concat", "-safe", "0", "-i", `${dir}/list.txt`, "-vf", `${cut},fps=60,format=yuv420p`, "-c:v", "libx264", "-crf", "18", `${outDir}/${name}.mp4`);
+  ffmpeg(
+    "-i",
+    `${outDir}/${name}.mp4`,
+    "-vf",
+    `fps=${GIF_FPS},scale=${Math.min(crop.width, 600)}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`,
+    "-loop",
+    "0",
+    `${outDir}/${name}.gif`,
+  );
+  rmSync(dir, { recursive: true, force: true });
+  console.log(`${name}: ${taken.length} frames`);
+}
+
+const WHOLE = { x: 0, y: 0, width: WIDTH, height: HEIGHT };
+const CHAT = { x: 0, y: 410, width: 480, height: 490 };
+const BALL = { x: 440, y: 480, width: 560, height: 420 };
+
+try {
+  if (!option("base")) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: STAND_IN });
+  await page.viewport(WIDTH, HEIGHT);
+
+  // ---- The ball ----------------------------------------------------------------------
+  await openHello();
+  let ball = await centreOf(".ball");
+  await mouse("mouseMoved", ball.x - 160, ball.y - 40);
+  await record("ball-a", BALL, async () => {
+    await sleep(500);
+    await mouse("mouseMoved", ball.x, ball.y);
+    await sleep(120);
+    await mouse("mouseMoved", ball.x + 150, ball.y - 30);
+    await sleep(2400);
+  });
+
+  await openHello("?ball=b");
+  ball = await centreOf(".ball");
+  await mouse("mouseMoved", ball.x - 160, ball.y - 40);
+  await record("ball-b", BALL, async () => {
+    await sleep(500);
+    await mouse("mouseMoved", ball.x, ball.y - 200);
+    await mouse("mousePressed", ball.x, ball.y, { button: "left", clickCount: 1 });
+    // Carry it up and to the left, then swing right and let go.
+    for (let step = 1; step <= 14; step++) {
+      await mouse("mouseMoved", ball.x - step * 6, ball.y - step * 11, { button: "left" });
+      await sleep(22);
+    }
+    await sleep(260);
+    for (let step = 1; step <= 8; step++) {
+      await mouse("mouseMoved", ball.x - 84 + step * 6, ball.y - 154 - step * 2, { button: "left" });
+      await sleep(16);
+    }
+    await mouse("mouseReleased", ball.x - 36, ball.y - 170, { button: "left", clickCount: 1 });
+    await sleep(3600);
+  });
+
+  // ---- The say-hello box ----------------------------------------------------------------
+  await openHello();
+  await record("hello-a", CHAT, async () => {
+    await sleep(700);
+    await press("Send me a message");
+    await sleep(900);
+    await answer(MESSAGE);
+    await answer("Dana Reyes");
+    await answer("dana@reyes.studio");
+    await sleep(3200);
+  });
+
+  await openHello("?hello=b");
+  await record("hello-b", CHAT, async () => {
+    await sleep(700);
+    await press("Send a message");
+    await sleep(900);
+    await press("Nudgy");
+    await sleep(900);
+    await answer(MESSAGE);
+    await answer("Dana Reyes");
+    await answer("dana@reyes.studio");
+    await sleep(900);
+    await press("Send");
+    await sleep(3400);
+  });
+
+  // Last on purpose: after these two, Chrome has stopped answering when asked for the hello screen.
+  // ---- The opening --------------------------------------------------------------------
+  // Start from an empty page, so the clip does not open on whatever was on screen before.
+  await page.goto("about:blank");
+  await sleep(400);
+  await record("opening-auto", WHOLE, async () => {
+    await page.goto(base);
+    await waitFor(`document.getElementById('app').dataset.revealed === 'true'`);
+    await sleep(4200);
+  });
+  await page.goto("about:blank");
+  await sleep(400);
+  await record("opening-click", WHOLE, async () => {
+    await page.goto(`${base}?enter=click`);
+    await waitFor(`document.querySelector('.loader')?.dataset.ready === 'true'`);
+    await sleep(1800);
+    await mouse("mouseMoved", 720, 470);
+    await page.click(720, 470);
+    await sleep(4200);
+  });
+} finally {
+  await page.close();
+  server?.close();
+}

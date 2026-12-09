@@ -8,7 +8,9 @@ const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function launch({ scratch } = {}) {
+// `gpu: true` draws with the Mac's own graphics instead of the software renderer: fast enough
+// to record motion. Checks keep the software renderer, which behaves the same on every machine.
+export async function launch({ scratch, gpu = false } = {}) {
   const profile = mkdtempSync(join(scratch ?? tmpdir(), "chrome-profile-"));
   const port = 9300 + Math.floor(Math.random() * 500);
   const child = spawn(
@@ -21,9 +23,7 @@ export async function launch({ scratch } = {}) {
       "--disable-background-networking",
       "--no-first-run",
       "--mute-audio",
-      "--use-gl=angle",
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
+      ...(gpu ? ["--use-angle=metal", "--enable-gpu"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
       "--window-size=1440,900",
       "about:blank",
     ],
@@ -53,6 +53,7 @@ export async function launch({ scratch } = {}) {
 
   let nextId = 1;
   const pending = new Map();
+  const listeners = new Map();
   const logs = [];
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
@@ -63,6 +64,7 @@ export async function launch({ scratch } = {}) {
       else resolve(message.result);
       return;
     }
+    listeners.get(message.method)?.forEach((listener) => listener(message.params));
     if (message.method === "Runtime.consoleAPICalled") {
       logs.push(`${message.params.type}: ${message.params.args.map((arg) => arg.value ?? arg.description).join(" ")}`);
     }
@@ -84,6 +86,10 @@ export async function launch({ scratch } = {}) {
   const page = {
     logs,
     send,
+    // Calls `listener` with the params of every `method` event Chrome sends.
+    on(method, listener) {
+      listeners.set(method, [...(listeners.get(method) ?? []), listener]);
+    },
     async viewport(width, height, { mobile = false, scale = 1 } = {}) {
       await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile });
       await send("Emulation.setTouchEmulationEnabled", { enabled: mobile });
