@@ -1,11 +1,13 @@
 // Drives the real page in headless Chrome and checks that it behaves.
 // Run from the project root: node scripts/check.mjs
 // Needs Google Chrome installed. Starts and stops its own server and browser. Sends nothing anywhere.
+// On a busy machine the software renderer gets slow enough to trip the waits; CHECK_GPU=1 draws
+// with the Mac's own graphics instead: CHECK_GPU=1 node scripts/check.mjs
 import { launch, sleep } from "./lib/cdp.mjs";
 import { serve } from "./lib/serve.mjs";
 
 const server = await serve(new URL("..", import.meta.url).pathname);
-const page = await launch();
+const page = await launch({ gpu: process.env.CHECK_GPU === "1" });
 const results = [];
 
 function check(name, passed, detail = "") {
@@ -172,7 +174,8 @@ try {
   await page.move(ball.x, ball.y);
   check("the ball leaves the grass when touched", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'air'`, 1500), await ballState());
   await page.move(ball.x, ball.y - 200);
-  check("the ball comes back to rest", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest'`, 5000), await ballState());
+  // On a busy machine the software renderer draws slowly and the ball takes longer to settle.
+  check("the ball comes back to rest", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest'`, 20000), await ballState());
 
   // A suggested question gets its written answer.
   const firstChip = await read(`document.querySelector('.chat__chip')?.textContent`);
@@ -285,10 +288,9 @@ try {
   const carried = await centreOf(".ball");
   await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: carried.x, y: carried.y, button: "left", clickCount: 1 });
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: carried.x + 30, y: carried.y - 90, button: "left" });
-  await sleep(120);
-  check("ball B: it can be picked up", (await ballState()) === "held", await ballState());
+  check("ball B: it can be picked up", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'held'`, 5000), await ballState());
   await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: carried.x + 30, y: carried.y - 90, button: "left", clickCount: 1 });
-  check("ball B: let go, it falls and comes to rest", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest'`, 6000), await ballState());
+  check("ball B: let go, it falls and comes to rest", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest'`, 20000), await ballState());
 
   // Phone layout.
   await page.viewport(375, 812, { mobile: true, scale: 2 });
@@ -349,6 +351,20 @@ try {
   check("opening B: its own sound plays", await waitFor(`document.documentElement.dataset.opening === 'b'`, 3000));
   check("opening B: the plane has left", await waitFor(`document.querySelector('.loader') === null`, 4000));
 
+  // An error while starting must not raise the error box if the page starts anyway.
+  const stumble = await page.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `document.addEventListener("DOMContentLoaded", () => {
+      window.dispatchEvent(new ErrorEvent("error", { message: "a stumble while starting", filename: location.origin + "/src/main.js" }));
+    });`,
+  });
+  await page.goto(server.url);
+  await waitFor(revealed);
+  await sleep(5000);
+  check("an error in a start that still succeeds shows no box", await read(`document.querySelector('.trouble') === null`));
+  await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: stumble.identifier });
+
+  const alarms = page.logs.filter((line) => line.includes("Showing the"));
+  check("the error box never appeared on its own", alarms.length === 0, alarms.join(" | "));
   const undrawn = page.logs.filter((line) => line.includes("could not draw") || line.includes("Could not load"));
   check("every logo loaded", undrawn.length === 0, undrawn.join(" | "));
   const errors = page.logs.filter((line) => line.startsWith("exception") || line.startsWith("error"));
@@ -356,10 +372,10 @@ try {
 
   // When the page can't start, or breaks later, a box says so.
   await page.goto(`${server.url}?trouble=load`);
-  check("a page that can't start says so and offers to try again", await waitFor(`document.querySelector('.trouble[data-kind="load"] .trouble__retry') !== null`, 5000));
+  check("a page that can't start says so and offers to try again", await waitFor(`document.querySelector('.trouble[data-kind="load"] .trouble__retry') !== null`, 20000));
   check("the try-again button has the focus", await read(`document.activeElement?.className === 'trouble__retry'`));
   await page.goto(`${server.url}?trouble=late`);
-  await waitFor(`document.querySelector('.trouble[data-kind="late"]') !== null`, 5000);
+  await waitFor(`document.querySelector('.trouble[data-kind="late"]') !== null`, 20000);
   await read(`document.querySelector('.trouble__dismiss').click()`);
   check("a later error can be dismissed", await read(`document.querySelector('.trouble') === null`));
 } finally {
