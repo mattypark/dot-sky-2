@@ -26,7 +26,7 @@ Every word, link and entry is in [`src/content.js`](src/content.js).
 | An entry's small tile | it shows the logo on the `tile` colours; set `icon` to an image path to use a finished icon |
 | An entry's background | set `photo` to an image path, or change its four `backdrop` colours |
 | The chat answers | `chat.questions` |
-| The words for sending a message, the topics, the menu | `chat.send`, `chat.menu`, `chat.call`, `chat.news` |
+| The words for sending a message, the topics, the menu | `chat.send`, `chat.menu`, `chat.call` |
 | The words in the error boxes | `trouble` |
 | The person card on the hello screen | `people` |
 | Sky colours | `PALETTE` in `src/sky/sky.js` and the tokens in `styles/tokens.css` |
@@ -44,8 +44,8 @@ Lines marked `DRAFT` in `content.js` are stand-ins.
 - **Figure** (`src/figure/`): the plane is a set of horizontal rounded bars, sixteen frames, generated from a few points. The same bars make the logo, the loader and the favicon.
 - **Index** (`src/state.js`, `src/input.js`): wheel, swipe, arrow keys, `j`/`k`, Home and End step through entries. Hovering a row goes there.
 - **Hello screen** (`src/ui/hello.js`, `ground.js`): the shader cuts the sky off at a ragged row of characters. The field underneath is painted on a canvas.
-- **Say-hello box** (`src/ui/chat.js`, `chat-compose.js`, `chat-post.js`, `chat-sending.js`): it opens on a short menu: send a message, book a call, get the newsletter, ask a question. Questions are answered from a list, and anything else is handed on. A message is taken one step at a time in the same box (topic, message, name, email), then shown as a note before it goes. While it is on its way the box shows the plane on a blueprint of guide lines, and the plane flies off when it has gone.
-- **Where a message goes**: this repo is a static site, so here the finished message opens in the visitor's email app. A site that has an API says so with `<meta name="sky:api" content="/api">` in its `index.html`; the box then posts `{ topic, message, name, email, website, elapsed }` to `/api/message` and `{ email, website }` to `/api/subscribe`, and shows a privacy link. `website` is a hidden field only a script fills in, and `elapsed` is how long the visitor took, so the server can drop both kinds of spam.
+- **Say-hello box** (`src/ui/chat.js`, `chat-compose.js`, `chat-post.js`, `chat-sending.js`): it opens on a short menu: send a message, book a call, ask a question. Questions are answered from a list, and anything else is handed on. A message is taken one step at a time in the same box (topic, message, name, email), then shown as a note before it goes. While it is on its way the box shows the plane on a blueprint of guide lines, and the plane flies off when it has gone.
+- **Where a message goes**: this repo is a static site, so here the finished message opens in the visitor's email app. A site that has an API says so with `<meta name="sky:api" content="/api">` in its `index.html`; the box then posts `{ topic, message, name, email, website, elapsed }` to `/api/message` and shows a privacy link. `website` is a hidden field only a script fills in, and `elapsed` is how long the visitor took, so the server can drop both kinds of spam.
 - **Ball** (`src/ui/ball.js`): the tennis ball moves under gravity, squashes when it lands and bounces lower each time; its shadow stays on the grass. Hover or press it for a hop. It can be picked up, dropped and tossed, and left where it lands it rolls slowly back to the middle.
 - **Sound** (`src/sound/engine.js`): hover ticks, a sparkle on every switch, a whoosh into the hello screen and a quiet wind, all synthesised with Web Audio. Browsers only allow sound after a click or key press. The speaker button mutes it and the choice is remembered.
 

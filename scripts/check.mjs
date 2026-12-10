@@ -178,7 +178,7 @@ try {
 
   // The box opens on a menu. Asking a question: a suggested one gets its written answer.
   const picks = () => read(`[...document.querySelectorAll('.chat__pick')].map((item) => item.textContent)`);
-  check("no API here: the menu leaves the newsletter out", (await picks()).join(" | ") === "Send a message | Book a call | Ask a question", (await picks()).join(" | "));
+  check("the menu offers three things", (await picks()).join(" | ") === "Send a message | Book a call | Ask a question", (await picks()).join(" | "));
   await press("Ask a question");
   const firstChip = await read(`document.querySelector('.chat__chip')?.textContent`);
   await read(`document.querySelector('.chat__chip').click()`);
@@ -232,7 +232,6 @@ try {
   await openHello();
   check("with an API: the privacy link shows", await read(`document.querySelector('.hello__privacy')?.getAttribute('href') === '/privacy'`));
   check("the hidden field is out of reach", await read(`(() => { const trap = document.querySelector('.chat__trap'); return trap.tabIndex === -1 && trap.getAttribute('aria-hidden') === 'true' && trap.getBoundingClientRect().right < 0; })()`));
-  check("the menu offers four things", (await picks()).join(" | ") === "Send a message | Book a call | Get the newsletter | Ask a question", (await picks()).join(" | "));
   check("every menu row is a real button", await read(`[...document.querySelectorAll('.chat__pick')].every((item) => item.tagName === 'BUTTON')`));
 
   await press("Book a call");
@@ -278,13 +277,6 @@ try {
   check("a failed send offers to try again", await read(`[...document.querySelectorAll('.chat button')].some((item) => item.textContent === 'Try again')`));
   await press("Change it");
   check("the message is still there after a failed send", (await read(`${field}.value`)) === MESSAGE);
-
-  await press("Never mind");
-  await read(`window.__posts.length = 0`);
-  await press("Get the newsletter");
-  await answer("check@example.com");
-  check("the newsletter sign-up says so", await waitFor(said("You're on the list."), 8000));
-  check("the sign-up goes to its own address", (await read(`window.__posts[0]?.url`)) === "/api/subscribe");
 
   // The ball can be picked up and dropped; left where it lands, it rolls back to the middle.
   await openHello();

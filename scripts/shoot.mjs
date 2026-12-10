@@ -63,8 +63,6 @@ const SCENES = [
   { name: "sent", steps: [...toEmail, ...answer("dana@reyes.studio"), press("Send")], settle: 5200 },
   { name: "failed", steps: [...toEmail, ...answer("fail@example.com"), press("Send")], settle: 5200 },
   { name: "call", steps: [press("Book a call")] },
-  { name: "news", steps: [press("Get the newsletter"), type("dana@reyes.studio")] },
-  { name: "news-sent", steps: [press("Get the newsletter"), ...answer("dana@reyes.studio")], settle: 3600 },
 ];
 
 const server = option("base") ? null : await serve(root);

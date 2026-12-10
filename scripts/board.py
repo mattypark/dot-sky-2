@@ -29,7 +29,7 @@ RADIUS = 18
 
 # The steps of sending a message, in order, and the states off that path.
 FLOW = ["home", "topic", "review", "sending", "sent"]
-MORE = ["wrong-email", "failed", "call", "news", "news-sent"]
+MORE = ["wrong-email", "failed", "call"]
 TITLE = "Say-hello box: menu, topic, the note, sending, sent"
 
 # Each row: its label, the folder of shots, the part of each shot to keep (left, top, right,
