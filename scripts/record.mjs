@@ -143,23 +143,16 @@ try {
   if (!option("base")) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: STAND_IN });
   await page.viewport(WIDTH, HEIGHT);
 
-  // ---- The ball ----------------------------------------------------------------------
+  // ---- The ball: a hop, then picked up, tossed, and left to roll back to the middle --------
   await openHello();
-  let ball = await centreOf(".ball");
+  const ball = await centreOf(".ball");
   await mouse("mouseMoved", ball.x - 160, ball.y - 40);
-  await record("ball-a", BALL, async () => {
+  await record("ball", BALL, async () => {
     await sleep(500);
     await mouse("mouseMoved", ball.x, ball.y);
     await sleep(120);
     await mouse("mouseMoved", ball.x + 150, ball.y - 30);
-    await sleep(2400);
-  });
-
-  await openHello("?ball=b");
-  ball = await centreOf(".ball");
-  await mouse("mouseMoved", ball.x - 160, ball.y - 40);
-  await record("ball-b", BALL, async () => {
-    await sleep(500);
+    await sleep(2300);
     await mouse("mouseMoved", ball.x, ball.y - 200);
     await mouse("mousePressed", ball.x, ball.y, { button: "left", clickCount: 1 });
     // Carry it up and to the left, then swing right and let go.
@@ -173,24 +166,14 @@ try {
       await sleep(16);
     }
     await mouse("mouseReleased", ball.x - 36, ball.y - 170, { button: "left", clickCount: 1 });
-    await sleep(3600);
+    await mouse("mouseMoved", ball.x + 220, ball.y - 220);
+    await sleep(8500);
   });
 
-  // ---- The say-hello box ----------------------------------------------------------------
+  // ---- The say-hello box: from the menu to a sent message --------------------------------
   await openHello();
-  await record("hello-a", CHAT, async () => {
-    await sleep(700);
-    await press("Send me a message");
+  await record("hello", CHAT, async () => {
     await sleep(900);
-    await answer(MESSAGE);
-    await answer("Dana Reyes");
-    await answer("dana@reyes.studio");
-    await sleep(3200);
-  });
-
-  await openHello("?hello=b");
-  await record("hello-b", CHAT, async () => {
-    await sleep(700);
     await press("Send a message");
     await sleep(900);
     await press("Nudgy");
@@ -200,53 +183,16 @@ try {
     await answer("dana@reyes.studio");
     await sleep(900);
     await press("Send");
-    await sleep(3400);
+    await sleep(5200);
   });
 
-  // ---- The moment a message is sent: the plane among its guide lines, in both looks ---------
-  const fill = async (text) => {
-    await read(`(() => {
-      const field = [...document.querySelectorAll('.chat__input')].find((item) => !item.hidden);
-      field.value = ${JSON.stringify("__TEXT__")};
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    })()`.replace('"__TEXT__"', JSON.stringify(text)));
-  };
-  for (const look of ["a", "b"]) {
-    await openHello(look === "b" ? "?send=b" : "");
-    await press("Send me a message");
-    await sleep(500);
-    for (const text of [MESSAGE, "Dana Reyes"]) {
-      await fill(text);
-      await submit();
-      await sleep(500);
-    }
-    await fill("dana@reyes.studio");
-    await sleep(1600);
-    await record(`sending-${look}`, CHAT, async () => {
-      await sleep(500);
-      await submit();
-      await sleep(4600);
-    });
-  }
-
-  // Last on purpose: after these two, Chrome has stopped answering when asked for the hello screen.
-  // ---- The opening --------------------------------------------------------------------
+  // Last on purpose: after this one, Chrome has stopped answering when asked for the hello screen.
   // Start from an empty page, so the clip does not open on whatever was on screen before.
   await page.goto("about:blank");
   await sleep(400);
-  await record("opening-auto", WHOLE, async () => {
+  await record("opening", WHOLE, async () => {
     await page.goto(base);
     await waitFor(`document.getElementById('app').dataset.revealed === 'true'`);
-    await sleep(4200);
-  });
-  await page.goto("about:blank");
-  await sleep(400);
-  await record("opening-click", WHOLE, async () => {
-    await page.goto(`${base}?enter=click`);
-    await waitFor(`document.querySelector('.loader')?.dataset.ready === 'true'`);
-    await sleep(1800);
-    await mouse("mouseMoved", 720, 470);
-    await page.click(720, 470);
     await sleep(4200);
   });
 } finally {

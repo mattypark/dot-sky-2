@@ -29,7 +29,6 @@ const waitFor = async (expression, timeout = 12000) => {
 
 const revealed = `document.getElementById('app').dataset.revealed === 'true'`;
 const onHello = `document.getElementById('app').dataset.hello === 'true'`;
-const invited = `document.querySelector('.loader')?.dataset.ready === 'true'`;
 
 // ---- Helpers for the say-hello box ---------------------------------------------------
 
@@ -177,7 +176,10 @@ try {
   // On a busy machine the software renderer draws slowly and the ball takes longer to settle.
   check("the ball comes back to rest", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest'`, 20000), await ballState());
 
-  // A suggested question gets its written answer.
+  // The box opens on a menu. Asking a question: a suggested one gets its written answer.
+  const picks = () => read(`[...document.querySelectorAll('.chat__pick')].map((item) => item.textContent)`);
+  check("no API here: the menu leaves the newsletter out", (await picks()).join(" | ") === "Send a message | Book a call | Ask a question", (await picks()).join(" | "));
+  await press("Ask a question");
   const firstChip = await read(`document.querySelector('.chat__chip')?.textContent`);
   await read(`document.querySelector('.chat__chip').click()`);
   check("asking shows the question as a bubble", (await read(`document.querySelector('.chat__bubble')?.textContent`)) === firstChip);
@@ -198,11 +200,13 @@ try {
 
   // This repo has no API, so a message ends in the visitor's own email app.
   check("no API here: no privacy link", await read(`document.querySelector('.hello__privacy') === null`));
-  await press("Send me a message");
+  await press("Back");
+  await press("Send a message");
+  await press("Nudgy");
   await answer(MESSAGE);
   check(
-    "no API here: the message is handed to email",
-    await waitFor(`decodeURIComponent(document.querySelector('.chat__mail')?.href ?? '').includes(${JSON.stringify(MESSAGE)})`, 3000),
+    "no API here: the message is handed to email, topic and all",
+    await waitFor(`(() => { const href = decodeURIComponent(document.querySelector('.chat__mail')?.href ?? ''); return href.includes(${JSON.stringify(MESSAGE)}) && href.includes('Nudgy'); })()`, 3000),
   );
   await press("Done");
 
@@ -228,79 +232,70 @@ try {
   await openHello();
   check("with an API: the privacy link shows", await read(`document.querySelector('.hello__privacy')?.getAttribute('href') === '/privacy'`));
   check("the hidden field is out of reach", await read(`(() => { const trap = document.querySelector('.chat__trap'); return trap.tabIndex === -1 && trap.getAttribute('aria-hidden') === 'true' && trap.getBoundingClientRect().right < 0; })()`));
+  check("the menu offers four things", (await picks()).join(" | ") === "Send a message | Book a call | Get the newsletter | Ask a question", (await picks()).join(" | "));
+  check("every menu row is a real button", await read(`[...document.querySelectorAll('.chat__pick')].every((item) => item.tagName === 'BUTTON')`));
 
-  await press("Send me a message");
-  check("A: the message field takes the focus", await fieldFocused());
+  await press("Book a call");
+  check("the call button goes to the call page", await read(`document.querySelector('.chat__mail')?.getAttribute('href') === '/call'`));
+  await press("Back");
+  check("coming back puts the focus on the menu", await read(`document.activeElement?.classList.contains('chat__pick')`));
+
+  await press("Send a message");
+  check("a message starts with its topic, and the focus is on the first one", await read(`document.activeElement?.classList.contains('chat__pick') && document.activeElement.textContent === 'Work with me'`));
+  await press("Nudgy");
+  check("the message field takes the focus", await fieldFocused());
   await type(MESSAGE);
   await read(`${field}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
   await sleep(150);
-  check("A: Enter moves on to the name", await read(said("Who's it from?")) && (await fieldFocused()));
+  check("Enter moves on to the name", await read(said("Who's it from?")) && (await fieldFocused()));
   await answer("Check Runner");
+  check("the email is asked for in plain words", await read(said("What's your email?")));
   await answer("not-an-email");
-  check("A: a wrong email is named in a sentence", await read(`document.querySelector('.chat__error')?.textContent === "That email doesn't look right."`));
-  check("A: the wrong email stays in the field", (await read(`${field}.value`)) === "not-an-email");
-  check("A: nothing is posted for a wrong email", (await read(`window.__posts.length`)) === 0);
+  check("a wrong email is named in a sentence", await read(`document.querySelector('.chat__error')?.textContent === "That email doesn't look right."`));
+  check("the wrong email stays in the field", (await read(`${field}.value`)) === "not-an-email");
   await answer("check@example.com");
-  check("A: while it sends, the plane sits in the middle of its guide lines", await waitFor(`document.querySelector('.sending[data-look="a"] .sending__plane svg') !== null && document.querySelectorAll('.sending__guide').length >= 5`, 2000));
-  check("A: the message is sent and says so", await waitFor(said("Sent. I'll write back to check@example.com."), 10000));
+  check("the note is shown before it goes", await read(`document.querySelector('.chat__letter-text')?.textContent === ${JSON.stringify(MESSAGE)}`));
+  check("nothing is posted before Send", (await read(`window.__posts.length`)) === 0);
+  await press("Send");
+  check("while it sends, the plane sits in the middle of its guide lines", await waitFor(`document.querySelector('.sending .sending__plane svg') !== null && document.querySelectorAll('.sending__guide').length >= 5`, 2000));
+  check("the message is sent and says so", await waitFor(said("Sent. I'll write back to check@example.com."), 10000));
   const sent = await read(`window.__posts[0]`);
   check(
-    "A: the post carries name, email and message",
-    sent?.url === "/api/message" && sent.body.name === "Check Runner" && sent.body.email === "check@example.com" && sent.body.message === MESSAGE,
+    "the post carries topic, name, email and message",
+    sent?.url === "/api/message" && sent.body.topic === "Nudgy" && sent.body.name === "Check Runner" && sent.body.email === "check@example.com" && sent.body.message === MESSAGE,
     JSON.stringify(sent),
   );
-  check("A: the hidden field goes empty and the wait is honest", sent?.body.website === "" && sent.body.elapsed >= 3000, JSON.stringify(sent?.body));
+  check("the hidden field goes empty and the wait is honest", sent?.body.website === "" && sent.body.elapsed >= 3000, JSON.stringify(sent?.body));
 
-  await press("Send me a message");
+  await press("Back");
+  await press("Send a message");
+  await press("Just saying hi");
   await answer(MESSAGE);
   await answer("Check Runner");
   await answer("fail@example.com");
-  check("A: a failed send says so", await waitFor(said("That didn't send. Your message is still here."), 10000));
-  check("A: a failed send offers to try again", await read(`[...document.querySelectorAll('.chat button')].some((item) => item.textContent === 'Try again')`));
-  await press("Change it");
-  check("A: the message is still there after a failed send", (await read(`${field}.value`)) === MESSAGE);
-
-  // Version B: a menu, the topic first, the note shown before it goes.
-  await openHello("?hello=b");
-  await read(`window.__posts.length = 0`);
-  const options = await read(`[...document.querySelectorAll('.chat__option')].map((item) => item.textContent)`);
-  check("B: the menu offers four things", options.join(" | ") === "Send a message | Book a call | Get the newsletter | Ask a question", options.join(" | "));
-  await press("Book a call");
-  check("B: the call button goes to the call page", await read(`document.querySelector('.chat__mail')?.getAttribute('href') === '/call'`));
-  await press("Back");
-  await press("Send a message");
-  await press("Nudgy");
-  await answer(MESSAGE);
-  await answer("Check Runner");
-  await answer("check@example.com");
-  check("B: the note is shown before it goes", await read(`document.querySelector('.chat__letter-text')?.textContent === ${JSON.stringify(MESSAGE)}`));
-  check("B: nothing is posted before Send", (await read(`window.__posts.length`)) === 0);
   await press("Send");
-  check("B: the message is sent and says so", await waitFor(said("Sent. I'll write back to check@example.com."), 10000));
-  check("B: the topic goes with it", (await read(`window.__posts[0]?.body.topic`)) === "Nudgy");
-  await press("Back");
+  check("a failed send says so", await waitFor(said("That didn't send. Your message is still here."), 10000));
+  check("a failed send offers to try again", await read(`[...document.querySelectorAll('.chat button')].some((item) => item.textContent === 'Try again')`));
+  await press("Change it");
+  check("the message is still there after a failed send", (await read(`${field}.value`)) === MESSAGE);
+
+  await press("Never mind");
+  await read(`window.__posts.length = 0`);
   await press("Get the newsletter");
   await answer("check@example.com");
-  check("B: the newsletter sign-up says so", await waitFor(said("You're on the list."), 8000));
-  check("B: the sign-up goes to its own address", (await read(`window.__posts[1]?.url`)) === "/api/subscribe");
+  check("the newsletter sign-up says so", await waitFor(said("You're on the list."), 8000));
+  check("the sign-up goes to its own address", (await read(`window.__posts[0]?.url`)) === "/api/subscribe");
 
-  // The second sending animation: rings and a bold arc around the plane.
-  await openHello("?send=b");
-  await press("Send me a message");
-  await answer(MESSAGE);
-  await answer("Check Runner");
-  await answer("check@example.com");
-  check("sending B: rings turn around the plane", await waitFor(`document.querySelector('.sending[data-look="b"] .sending__arc') !== null && document.querySelector('.sending__plane svg') !== null`, 2000));
-  check("sending B: the message still arrives", await waitFor(said("Sent. I'll write back to check@example.com."), 10000));
-
-  // Version B of the ball: it can be picked up and dropped.
-  await openHello("?ball=b");
+  // The ball can be picked up and dropped; left where it lands, it rolls back to the middle.
+  await openHello();
   const carried = await centreOf(".ball");
   await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: carried.x, y: carried.y, button: "left", clickCount: 1 });
-  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: carried.x + 30, y: carried.y - 90, button: "left" });
-  check("ball B: it can be picked up", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'held'`, 5000), await ballState());
-  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: carried.x + 30, y: carried.y - 90, button: "left", clickCount: 1 });
-  check("ball B: let go, it falls and comes to rest", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest'`, 20000), await ballState());
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: carried.x + 60, y: carried.y - 90, button: "left" });
+  check("the ball can be picked up", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'held'`, 5000), await ballState());
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: carried.x + 60, y: carried.y - 90, button: "left", clickCount: 1 });
+  await page.move(carried.x + 300, carried.y - 300);
+  check("let go, it falls and lands away from its place", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest' && document.querySelector('.ball-spot').dataset.home === 'false'`, 20000), await ballState());
+  check("left alone, it rolls back to the middle", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest' && document.querySelector('.ball-spot').dataset.home === 'true'`, 25000), await ballState());
 
   // Phone layout.
   await page.viewport(375, 812, { mobile: true, scale: 2 });
@@ -316,20 +311,20 @@ try {
     "phone: details sit above the index row",
     await read(`document.querySelector('.panel').getBoundingClientRect().bottom <= document.querySelector('.index').getBoundingClientRect().top + 1`),
   );
-  await openHello("?hello=b");
+  await openHello();
+  const fits = `(() => {
+    const box = document.querySelector('.hello__card').getBoundingClientRect();
+    const people = document.querySelector('.hello__people').getBoundingClientRect();
+    return box.top >= 0 && box.right <= window.innerWidth && box.bottom <= people.top && document.documentElement.scrollWidth <= window.innerWidth;
+  })()`;
+  check("phone: the box stays on screen with the menu in it", await read(fits));
   await press("Send a message");
   await press("Nudgy");
   await answer(MESSAGE);
   await answer("Check Runner");
   await answer("check@example.com");
-  check(
-    "phone: the box stays on screen with the note in it",
-    await read(`(() => {
-      const box = document.querySelector('.hello__card').getBoundingClientRect();
-      const people = document.querySelector('.hello__people').getBoundingClientRect();
-      return box.top >= 0 && box.right <= window.innerWidth && box.bottom <= people.top && document.documentElement.scrollWidth <= window.innerWidth;
-    })()`),
-  );
+  check("phone: the box stays on screen with the note in it", await read(fits));
+
   // Tablet: the box on the left must stop short of the ball and the name in the middle.
   await page.viewport(768, 1024);
   await openHello();
@@ -339,26 +334,12 @@ try {
   );
   await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 
-  // The earlier way in: the page waits for one press, which starts the sound too.
+  // The second opening: the plane takes off and the sky sweeps down.
   await page.viewport(1440, 900);
-  await page.goto(`${server.url}?enter=click`);
-  check("click to enter: the invitation appears", await waitFor(invited));
-  await page.wheel(700, 400, 240);
-  await sleep(500);
-  check(
-    "click to enter: nothing moves before entering",
-    await read(`document.getElementById('app').dataset.revealed === 'false' && document.getElementById('app').dataset.moved === 'false'`),
-  );
-  await page.click(720, 450);
-  check("click to enter: one click enters", await waitFor(revealed));
-  check("click to enter: the sound plays on that click", await waitFor(`document.documentElement.dataset.opening === 'a'`, 3000));
-
-  // The second opening: the plane takes off and the sky sweeps down. A key press enters too.
-  await page.goto(`${server.url}?intro=b&enter=click`);
-  await waitFor(invited);
-  await page.key("Enter");
-  check("opening B: a key press enters", await waitFor(revealed));
-  check("opening B: its own sound plays", await waitFor(`document.documentElement.dataset.opening === 'b'`, 3000));
+  await page.goto(`${server.url}?intro=b`);
+  check("opening B: it opens on its own too", await waitFor(revealed));
+  await page.key("ArrowDown");
+  check("opening B: its own sound plays on the first press", await waitFor(`document.documentElement.dataset.opening === 'b'`, 3000));
   check("opening B: the plane has left", await waitFor(`document.querySelector('.loader') === null`, 4000));
 
   // An error while starting must not raise the error box if the page starts anyway.
@@ -383,6 +364,7 @@ try {
   // When the page can't start, or breaks later, a box says so.
   await page.goto(`${server.url}?trouble=load`);
   check("a page that can't start says so and offers to try again", await waitFor(`document.querySelector('.trouble[data-kind="load"] .trouble__retry') !== null`, 20000));
+  check("the box carries the plane, nose down", await waitFor(`document.querySelector('.trouble__mark svg') !== null && document.querySelector('.trouble__title').textContent === "The plane didn't take off."`, 5000));
   check("the try-again button has the focus", await read(`document.activeElement?.className === 'trouble__retry'`));
   await page.goto(`${server.url}?trouble=late`);
   await waitFor(`document.querySelector('.trouble[data-kind="late"]') !== null`, 20000);

@@ -2,7 +2,7 @@
 // Run from the project root:
 //   node scripts/shoot.mjs                     this repo, with a stand-in for the API
 //   node scripts/shoot.mjs --base http://127.0.0.1:4793/   a running copy of the full site
-//   node scripts/shoot.mjs --only b-review --sizes 1440
+//   node scripts/shoot.mjs --only review --sizes 1440
 // Files land in build/screenshots/hello/<size>/<scene>.png. Nothing is sent anywhere.
 import { launch, sleep } from "./lib/cdp.mjs";
 import { serve } from "./lib/serve.mjs";
@@ -50,22 +50,21 @@ const type = (text) => `(() => {
 const submit = `document.querySelector('.chat__form').requestSubmit()`;
 const answer = (text) => [type(text), submit];
 
-// Each scene: which version, then the steps that lead to the moment to photograph.
+// Each scene: the steps that lead to the moment to photograph.
+const toEmail = [press("Send a message"), press("Nudgy"), ...answer(MESSAGE), ...answer("Dana Reyes")];
 const SCENES = [
-  { name: "a-home", query: "", steps: [] },
-  { name: "a-message", query: "", steps: [press("Send me a message"), type(MESSAGE)] },
-  { name: "a-email", query: "", steps: [press("Send me a message"), ...answer(MESSAGE), ...answer("Dana Reyes"), type("dana@reyes.studio")] },
-  { name: "a-wrong-email", query: "", steps: [press("Send me a message"), ...answer(MESSAGE), ...answer("Dana Reyes"), ...answer("dana@reyes")] },
-  { name: "a-sent", query: "", steps: [press("Send me a message"), ...answer(MESSAGE), ...answer("Dana Reyes"), ...answer("dana@reyes.studio")], settle: 4200 },
-  { name: "a-failed", query: "", steps: [press("Send me a message"), ...answer(MESSAGE), ...answer("Dana Reyes"), ...answer("fail@example.com")], settle: 4200 },
-  { name: "b-home", query: "?hello=b", steps: [] },
-  { name: "b-topic", query: "?hello=b", steps: [press("Send a message")] },
-  { name: "b-message", query: "?hello=b", steps: [press("Send a message"), press("Nudgy"), type(MESSAGE)] },
-  { name: "b-review", query: "?hello=b", steps: [press("Send a message"), press("Nudgy"), ...answer(MESSAGE), ...answer("Dana Reyes"), ...answer("dana@reyes.studio")] },
-  { name: "b-sent", query: "?hello=b", steps: [press("Send a message"), press("Nudgy"), ...answer(MESSAGE), ...answer("Dana Reyes"), ...answer("dana@reyes.studio"), press("Send")], settle: 4800 },
-  { name: "b-call", query: "?hello=b", steps: [press("Book a call")] },
-  { name: "b-news", query: "?hello=b", steps: [press("Get the newsletter"), type("dana@reyes.studio")] },
-  { name: "b-news-sent", query: "?hello=b", steps: [press("Get the newsletter"), ...answer("dana@reyes.studio")], settle: 1200 },
+  { name: "home", steps: [] },
+  { name: "topic", steps: [press("Send a message")] },
+  { name: "message", steps: [press("Send a message"), press("Nudgy"), type(MESSAGE)] },
+  { name: "email", steps: [...toEmail, type("dana@reyes.studio")] },
+  { name: "wrong-email", steps: [...toEmail, ...answer("dana@reyes")] },
+  { name: "review", steps: [...toEmail, ...answer("dana@reyes.studio")] },
+  { name: "sending", steps: [...toEmail, ...answer("dana@reyes.studio"), press("Send")], settle: 1500 },
+  { name: "sent", steps: [...toEmail, ...answer("dana@reyes.studio"), press("Send")], settle: 5200 },
+  { name: "failed", steps: [...toEmail, ...answer("fail@example.com"), press("Send")], settle: 5200 },
+  { name: "call", steps: [press("Book a call")] },
+  { name: "news", steps: [press("Get the newsletter"), type("dana@reyes.studio")] },
+  { name: "news-sent", steps: [press("Get the newsletter"), ...answer("dana@reyes.studio")], settle: 3600 },
 ];
 
 const server = option("base") ? null : await serve(root);
@@ -104,7 +103,7 @@ try {
     await page.viewport(width, height, { mobile, scale });
     for (const scene of SCENES) {
       if (only && !scene.name.includes(only)) continue;
-      await openHello(`${base}${scene.query}`);
+      await openHello(base);
       for (const step of scene.steps) {
         await page.evaluate(step);
         await sleep(350);

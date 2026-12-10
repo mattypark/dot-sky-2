@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Lays the say-hello screenshots out as one board: A beside B, a row per screen size, and the
-steps of sending a message side by side with arrows between them.
+"""Lays the say-hello screenshots out as one board: a row per screen size, with the steps of
+sending a message side by side and arrows between them, and a last row of the other states.
 
 Run after scripts/shoot.mjs, from the project root, with a Python that has Pillow:
 
@@ -23,27 +23,17 @@ FONT_PATHS = ["/System/Library/Fonts/SFNS.ttf", "/System/Library/Fonts/Helvetica
 
 MARGIN = 70
 ROW_LABEL_WIDTH = 150
-COLUMN_GAP = 90
 ROW_GAP = 70
 ARROW_WIDTH = 64
 RADIUS = 18
 
-# The steps shown for each version, in order.
-FLOW = {
-    "A": ["a-home", "a-message", "a-email", "a-sent"],
-    "B": ["b-home", "b-topic", "b-review", "b-sent"],
-}
-MORE = {
-    "A": ["a-wrong-email", "a-failed"],
-    "B": ["b-call", "b-news", "b-news-sent"],
-}
-COLUMN_TITLES = {
-    "A": "A · one new option: Send me a message",
-    "B": "B · a menu: message with a topic, call, newsletter, question",
-}
+# The steps of sending a message, in order, and the states off that path.
+FLOW = ["home", "topic", "review", "sending", "sent"]
+MORE = ["wrong-email", "failed", "call", "news", "news-sent"]
+TITLE = "Say-hello box: menu, topic, the note, sending, sent"
 
 # Each row: its label, the folder of shots, the part of each shot to keep (left, top, right,
-# bottom as fractions of the shot) and the height the steps are drawn at.
+# bottom as fractions of the shot), the height the steps are drawn at, and which steps.
 ROWS = [
     ("375", "375", (0, 0, 1, 1), 620, FLOW),
     ("768", "768", (0, 0.50, 0.62, 1), 420, FLOW),
@@ -109,32 +99,27 @@ def strip(folder, stems, crop, height, arrows):
 
 
 def main():
-    strips = []
-    for label, folder, crop, height, steps in ROWS:
-        strips.append((label, {name: strip(folder, steps[name], crop, height, steps is FLOW) for name in ("A", "B")}))
+    strips = [(label, strip(folder, steps, crop, height, steps is FLOW)) for label, folder, crop, height, steps in ROWS]
+    strips = [(label, image) for label, image in strips if image]
 
-    column_width = max(image.width for _, row in strips for image in row.values() if image)
     title_height = 80
-    width = MARGIN * 2 + ROW_LABEL_WIDTH + column_width * 2 + COLUMN_GAP
-    height = MARGIN * 2 + title_height + sum(max(image.height for image in row.values() if image) for _, row in strips) + ROW_GAP * (len(strips) - 1)
+    width = MARGIN * 2 + ROW_LABEL_WIDTH + max(image.width for _, image in strips)
+    height = MARGIN * 2 + title_height + sum(image.height for _, image in strips) + ROW_GAP * (len(strips) - 1)
 
     board = Image.new("RGB", (width, height), PAPER)
     draw = ImageDraw.Draw(board)
-    columns = {"A": MARGIN + ROW_LABEL_WIDTH, "B": MARGIN + ROW_LABEL_WIDTH + column_width + COLUMN_GAP}
-    for name, x in columns.items():
-        draw.text((x, MARGIN), COLUMN_TITLES[name], font=font(38), fill=INK)
+    left = MARGIN + ROW_LABEL_WIDTH
+    draw.text((left, MARGIN), TITLE, font=font(38), fill=INK)
 
     y = MARGIN + title_height
-    for label, row in strips:
+    for label, image in strips:
         draw.text((MARGIN, y + 6), label, font=font(30), fill=INK_2)
-        for name, image in row.items():
-            if image:
-                board.paste(image, (columns[name], y))
-        y += max(image.height for image in row.values() if image) + ROW_GAP
+        board.paste(image, (left, y))
+        y += image.height + ROW_GAP
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     board.save(OUT)
-    small = board.resize((2400, round(board.height * 2400 / board.width)), Image.LANCZOS)
+    small = board.resize((2400, round(board.height * 2400 / board.width)), Image.LANCZOS) if board.width > 2400 else board
     small.save(OUT.with_suffix(".jpg"), quality=82, optimize=True)
     print(f"{OUT} ({board.width}x{board.height})")
     print(f"{OUT.with_suffix('.jpg')} ({OUT.with_suffix('.jpg').stat().st_size // 1024} KB)")
