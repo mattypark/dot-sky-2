@@ -78,10 +78,9 @@ try {
   await open(path("privacy"));
   check("privacy: says where a message is kept", await read(`document.body.innerText.includes('Google Sheet') && document.body.innerText.includes('Stripe')`));
   check("white words on the glass pass 4.5 to 1", (await read(CONTRAST)) >= 4.5, String(await read(CONTRAST)));
-  await open(`${path("privacy")}?layout=b`);
   check(
-    "layout b: the card docks on the right, clear of the name",
-    await read(`document.getElementById('app').dataset.docked === 'true' && document.querySelector('.sheet').getBoundingClientRect().left > window.innerWidth / 2`),
+    "the cards run down the middle, under the page's name",
+    await read(`(() => { const card = document.querySelector('.sheet').getBoundingClientRect(); return Math.abs(card.left + card.width / 2 - window.innerWidth / 2) <= 2 && card.top > 150; })()`),
   );
 
   if (full) {
