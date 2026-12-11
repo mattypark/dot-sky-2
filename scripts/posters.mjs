@@ -13,7 +13,7 @@ const root = new URL("..", import.meta.url).pathname;
 const outDir = `${root}build/posters`;
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;
 
-const POSTERS = ["sky", "field", "rush", "reply"];
+const POSTERS = ["sky", "field", "rush", "reply", "green", "blue"];
 
 const server = await serve(root);
 const page = await launch({ gpu: true });

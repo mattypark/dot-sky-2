@@ -1,11 +1,13 @@
 // Paints one poster, or one banner. The grounds are made here from noise, colour and blur, so
 // every pixel is ours: a grainy sky, a field seen from something moving, leaves rushing past, a
-// dark green sweep. The same seed always gives the same picture.
+// dark green sweep, and two in the site's own look, a soft wash of colour under halftone dot
+// clouds. The same seed always gives the same picture.
 //
-// ?p= picks the ground (sky, field, rush, reply). ?shape=banner makes a wide LinkedIn banner
+// ?p= picks the ground (sky, field, rush, reply, green, blue). ?shape=banner makes a wide LinkedIn banner
 // instead of the tall poster: no words, the plane on the right, clear of the profile photo.
 import { createFigure } from "/src/figure/logo.js";
 import { chat, site } from "/src/content.js";
+import { clearMap, fillClouds } from "/src/sky/clouds.js";
 
 const SCALE = 2;
 // `focus` is where the plane sits, as a share of the sheet: the grounds keep that spot calm.
@@ -44,6 +46,9 @@ const POSTERS = {
   field: { paint: paintField, line: "Folded, then flown." },
   rush: { paint: paintRush, line: "Let go and it flies." },
   reply: { paint: paintSweep, question: chat.questions[0].question, answer: chat.thinking },
+  // The site's own look. Green is the wash behind Axiom Pathways; blue is the home sky.
+  green: { paint: (canvas) => paintDots(canvas, { wash: ["#a8d9a2", "#2c8f38", "#e2f4db", "#0f4f1d"], seed: 71, drift: { poster: 61, banner: 208 } }), line: "The wind that blows free." },
+  blue: { paint: (canvas) => paintDots(canvas, { sky: ["#0f56bd", "#5a9de4"], seed: 83, drift: { poster: 133, banner: 322 } }), line: site.tagline },
 };
 
 // ---- Numbers that repeat ---------------------------------------------------------------
@@ -299,6 +304,85 @@ function paintSweep(canvas) {
   ]);
   main.fillRect(0, 0, canvas.width, canvas.height);
   grain(main, 61, 0.2);
+}
+
+// The site's own look: a wash of colour (or its blue sky) with halftone dot clouds over it.
+// The wash is the one the site lays behind an entry (src/ui/backdrop.js): four soft blobs of
+// colour over a diagonal blend. The clouds are the site's own (src/sky/clouds.js), drawn the way
+// its shader draws them: one dot every 12 px, in five sizes. `drift` picks which stretch of the
+// drifting cloud field each shape shows.
+const DOT_PITCH = 12;
+const DOT_COLOUR = "rgb(246 245 240 / 0.94)";
+const KEEP_CLEAR = { padding: 26, feather: 64 };
+
+// The parts of the sheet the clouds part around: the plane and, on a poster, the words.
+function quietZones() {
+  const { width, height, focus } = shape;
+  const around = (x, y, across, down) => ({
+    rect: { left: x - across / 2, right: x + across / 2, top: y - down / 2, bottom: y + down / 2 },
+    ...KEEP_CLEAR,
+  });
+  const plane = around(focus.x * width, focus.y * height, shapeName === "banner" ? 190 : 250, shapeName === "banner" ? 110 : 150);
+  if (shapeName === "banner") return [plane];
+  return [plane, around(width / 2, focus.y * height + 122, 640, 40), around(width / 2, height - 74, 200, 30)];
+}
+
+function paintDots(canvas, { wash, sky, seed, drift }) {
+  const context = canvas.getContext("2d");
+  const { width, height } = canvas;
+  if (sky) {
+    context.fillStyle = gradient(context, height, [
+      [0, sky[0]],
+      [1, sky[1]],
+    ]);
+    context.fillRect(0, 0, width, height);
+  } else {
+    const [first, second, third, fourth] = wash;
+    const diagonal = context.createLinearGradient(width * 0.35, 0, width * 0.65, height);
+    diagonal.addColorStop(0, first);
+    diagonal.addColorStop(1, second);
+    context.fillStyle = diagonal;
+    context.fillRect(0, 0, width, height);
+    // [colour, centre x, centre y, reach across, reach down, where it has faded out]
+    const blobs = [
+      [second, 0.25, 0.85, 0.6, 0.6, 0.75],
+      [fourth, 0.7, 0.88, 0.7, 0.7, 0.7],
+      [first, 0.82, 0.3, 0.55, 0.6, 0.72],
+      [third, 0.18, 0.22, 0.6, 0.7, 0.7],
+    ];
+    for (const [colour, x, y, across, down, fade] of blobs) {
+      context.save();
+      context.translate(x * width, y * height);
+      context.scale(across * width, down * height);
+      const blob = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+      blob.addColorStop(0, colour);
+      blob.addColorStop(fade, `${colour}00`);
+      context.fillStyle = blob;
+      context.fillRect(-1, -1, 2, 2);
+      context.restore();
+    }
+    // The site lays a faint dark tint over every wash.
+    context.fillStyle = "rgb(10 20 32 / 0.16)";
+    context.fillRect(0, 0, width, height);
+  }
+  grain(context, seed, 0.2);
+
+  const cols = Math.ceil(shape.width / DOT_PITCH);
+  const rows = Math.ceil(shape.height / DOT_PITCH);
+  const field = new Uint8Array(cols * rows);
+  // 0.045 is the cloud field's drift per second: `drift` is in the field's own units.
+  fillClouds(field, { cols, rows, seconds: drift[shapeName] / 0.045, intro: 1, phone: false, clear: clearMap(cols, rows, quietZones()) });
+  const pitch = DOT_PITCH * SCALE;
+  context.fillStyle = DOT_COLOUR;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const level = Math.round((field[row * cols + col] / 255) * 5) / 5;
+      if (level === 0) continue;
+      context.beginPath();
+      context.arc((col + 0.5) * pitch, (row + 0.5) * pitch, 0.47 * Math.sqrt(level) * pitch, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
 }
 
 // ---- Putting a poster together ------------------------------------------------------------
