@@ -330,79 +330,64 @@ try {
     await read(`document.querySelector('.hello__card').getBoundingClientRect().right < document.querySelector('.hello__name').getBoundingClientRect().left`),
   );
 
-  // ---- The box in glass: two looks until one is picked ----------------------------------
+  // ---- The box in liquid glass --------------------------------------------------------------
   // How solid the most solid piece is: 1 would be a sheet of paper, glass stays well under half.
   const mostSolid = () =>
     read(`Math.max(...[...document.querySelectorAll('.chat__list, .chat__pick, .chat__letter, .chat__action')].map((item) => {
       const parts = getComputedStyle(item).backgroundColor.match(/[\\d.]+/g).map(Number);
       return parts.length > 3 ? parts[3] : 1;
     }))`);
-  const toTheNote = async () => {
-    await press("Send a message");
-    await press("Nudgy");
-    await answer(MESSAGE);
-    await answer("Check Runner");
-    await answer("check@example.com");
-  };
-  for (const look of ["a", "b"]) {
-    await page.viewport(1440, 900);
-    await openHello(`?hello=${look}`);
-    check(`look ${look}: the box wears it`, await read(`document.querySelector('.hello__chat').dataset.look === '${look}'`));
-    check(`look ${look}: the menu is glass, not paper`, (await mostSolid()) < 0.5, String(await mostSolid()));
-    check(`look ${look}: the menu still offers three buttons`, await read(`document.querySelectorAll('button.chat__pick').length === 3`));
-    await press("Send a message");
-    check(`look ${look}: the topics are glass`, (await mostSolid()) < 0.5, String(await mostSolid()));
-    await press("Never mind");
-    await toTheNote();
-    check(`look ${look}: the note is glass`, (await read(`document.querySelector('.chat__letter') !== null`)) && (await mostSolid()) < 0.5, String(await mostSolid()));
-    await press("Send");
-    check(`look ${look}: a message still gets sent`, await waitFor(said("Sent. I'll write back to check@example.com."), 9000));
-  }
-  // Look B on its own: tiles side by side, a light that follows the pointer, and room on a phone.
-  await openHello("?hello=b");
+  await page.viewport(1440, 900);
+  await openHello();
+  check("glass: the menu is glass, not paper", (await mostSolid()) < 0.5, String(await mostSolid()));
   check(
-    "look b: the menu is three tiles in a row with their icons",
+    "glass: the menu is three tiles in a row with their icons",
     await read(`(() => {
       const tiles = [...document.querySelectorAll('.chat__list--menu .chat__pick')].map((item) => item.getBoundingClientRect());
       const icons = [...document.querySelectorAll('.chat__pick-icon')].every((item) => item.getBoundingClientRect().width > 0);
       return icons && tiles.length === 3 && tiles[0].top === tiles[2].top && tiles[0].right <= tiles[1].left && tiles[1].right <= tiles[2].left;
     })()`),
   );
+  check(
+    "glass: the text field runs along the card's bottom edge",
+    await read(`(() => {
+      const strip = document.querySelector('.chat__form').getBoundingClientRect();
+      const card = document.querySelector('.hello__card').getBoundingClientRect();
+      return Math.abs(strip.bottom - card.bottom) <= 2 && Math.abs(strip.left - card.left) <= 2 && Math.abs(strip.right - card.right) <= 2;
+    })()`),
+  );
   const glassCard = await centreOf(".hello__card");
   await page.move(glassCard.x - 40, glassCard.y);
   await page.move(glassCard.x, glassCard.y);
-  check("look b: the card lights up under the pointer", await waitFor(`document.querySelector('.hello__card').dataset.lit === 'true'`, 2000));
+  check("glass: the card lights up under the pointer", await waitFor(`document.querySelector('.hello__card').dataset.lit === 'true'`, 2000));
+  await press("Send a message");
+  check("glass: the topics are glass pills", (await mostSolid()) < 0.5 && (await read(`getComputedStyle(document.querySelector('.chat__list--topics')).flexWrap === 'wrap'`)), String(await mostSolid()));
+  await press("Nudgy");
+  await answer(MESSAGE);
+  await answer("Check Runner");
+  await answer("check@example.com");
+  check("glass: the note is glass", (await read(`document.querySelector('.chat__letter') !== null`)) && (await mostSolid()) < 0.5, String(await mostSolid()));
   await page.viewport(375, 812, { mobile: true, scale: 2 });
-  await openHello("?hello=b");
-  check("look b, phone: the box stays on screen with the menu in it", await read(fits));
+  await openHello();
   check(
-    "look b, phone: every tile's name fits its tile",
+    "glass, phone: every tile's name fits its tile",
     await read(`[...document.querySelectorAll('.chat__pick')].every((item) => item.scrollWidth <= item.clientWidth + 1)`),
   );
-  await toTheNote();
-  check("look b, phone: the box stays on screen with the note in it", await read(fits));
 
-  // ---- The cursor: two looks until one is picked -------------------------------------------
+  // ---- The cursor: a halftone cloud on a grid that stays put on the screen -------------------
   check("cursor: a touch screen gets none", await read(`document.querySelector('.cursor') === null`));
-  const cursorAt = () =>
-    read(`(() => {
-      const matrix = new DOMMatrix(getComputedStyle(document.querySelector('.cursor__pointer')).transform);
-      return { x: matrix.m41, y: matrix.m42 };
-    })()`);
   const cursorState = () => read(`document.querySelector('.cursor').dataset.state`);
   const cursorIs = (state) => waitFor(`document.querySelector('.cursor').dataset.state === '${state}'`, 2000);
-  // The turn of the plane, in radians.
-  const planeTurn = () =>
+  const cloud = () =>
     read(`(() => {
-      const matrix = new DOMMatrix(getComputedStyle(document.querySelector('.cursor__turn')).transform);
-      return Math.atan2(matrix.b, matrix.a);
+      const dots = [...document.querySelectorAll('.cursor__dot')].map((dot) => {
+        const rect = dot.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, size: rect.width };
+      });
+      const biggest = dots.reduce((best, dot) => (dot.size > best.size ? dot : best));
+      const onGrid = dots.every((dot) => Math.abs(dot.x - Math.round(dot.x / 8) * 8) < 0.05 && Math.abs(dot.y - Math.round(dot.y / 8) * 8) < 0.05);
+      return { biggest, showing: dots.filter((dot) => dot.size > 0.5).length, onGrid };
     })()`);
-  const glide = async (fromX, y) => {
-    for (let step = 0; step <= 16; step++) {
-      await page.move(fromX + step * 18, y);
-      await sleep(30);
-    }
-  };
 
   await page.viewport(1440, 900);
   await page.goto(server.url);
@@ -410,10 +395,11 @@ try {
   await sleep(900);
   check("cursor: the normal cursor stays until the mouse moves", await read(`document.documentElement.dataset.cursor !== 'on' && document.querySelector('.cursor').dataset.shown === 'false'`));
   await page.move(700, 180);
-  await page.move(712, 198);
-  await sleep(200);
-  const where = await cursorAt();
-  check("cursor: it sits exactly where the pointer is", Math.abs(where.x - 712) <= 1 && Math.abs(where.y - 198) <= 1, JSON.stringify(where));
+  await page.move(723, 195);
+  await sleep(250);
+  const atRest = await cloud();
+  check("cursor: the biggest dot is the one nearest the pointer", Math.abs(atRest.biggest.x - 723) <= 4 && Math.abs(atRest.biggest.y - 195) <= 4, JSON.stringify(atRest.biggest));
+  check("cursor: its dots sit on a grid fixed to the screen", atRest.onGrid && atRest.showing >= 3, JSON.stringify(atRest));
   check(
     "cursor: it replaces the normal one",
     await read(`document.querySelector('.cursor').dataset.shown === 'true' && getComputedStyle(document.body).cursor === 'none' && getComputedStyle(document.querySelector('.index__item')).cursor === 'none'`),
@@ -422,14 +408,17 @@ try {
   check("cursor: over the open sky it is at rest", (await cursorState()) === "idle", await cursorState());
   const indexItem = await centreOf(".index__item");
   await page.move(indexItem.x, indexItem.y);
-  check("cursor: it opens over an index entry", await cursorIs("press"), await cursorState());
+  check("cursor: it knows an index entry can be pressed", await cursorIs("press"), await cursorState());
+  await sleep(500);
+  const bloomed = await cloud();
+  check("cursor: the cloud grows over something to press", bloomed.showing > atRest.showing + 4, `${atRest.showing} → ${bloomed.showing}`);
   await page.key("ArrowDown");
   await sleep(1500);
   await page.move(720, 300);
   await page.move(720, 378);
-  check("cursor: it opens over the linked logo in the middle", await cursorIs("press"), await cursorState());
+  check("cursor: it grows over the linked logo in the middle", await cursorIs("press"), await cursorState());
   await page.move(720, 120);
-  check("cursor: and closes again off it", await cursorIs("idle"), await cursorState());
+  check("cursor: and settles again off it", await cursorIs("idle"), await cursorState());
 
   await openHello();
   const grabbable = await centreOf(".ball");
@@ -440,7 +429,7 @@ try {
     (await cursorIs("own")) && (await waitFor(`getComputedStyle(document.querySelector('.ball')).cursor === 'grab' && getComputedStyle(document.querySelector('.cursor')).opacity === '0'`, 2000)),
     await cursorState(),
   );
-  // A press that takes the button away from under a resting pointer must not leave it open.
+  // A press that takes the button away from under a resting pointer must not leave it grown.
   const leaving = await centreOf(".chat__pick");
   await page.move(leaving.x, leaving.y - 20);
   await page.move(leaving.x, leaving.y);
@@ -460,62 +449,21 @@ try {
     await cursorState(),
   );
 
-  await page.goto(`${server.url}?cursor=b`);
-  await waitFor(revealed);
-  await sleep(900);
-  await page.move(300, 200);
-  await sleep(200);
-  const resting = await planeTurn();
-  await glide(300, 200);
-  const flying = await planeTurn();
-  check("cursor b: the plane turns to face where it is going", Math.abs(flying - resting) > 0.5 && Math.abs(flying) < 0.6, `rest ${resting}, flying right ${flying}`);
-  check("cursor b: it leaves a trail of three dots", await read(`document.querySelectorAll('.cursor__trail').length === 3`));
-  const planeAt = await cursorAt();
-  check("cursor b: the nose is exactly where the pointer is", Math.abs(planeAt.x - (300 + 16 * 18)) <= 1 && Math.abs(planeAt.y - 200) <= 1, JSON.stringify(planeAt));
-
-  // Look C: a halftone cloud on a grid that stays put on the screen.
-  await page.goto(`${server.url}?cursor=c`);
-  await waitFor(revealed);
-  await sleep(900);
-  await page.move(500, 240);
-  await page.move(523, 251);
-  await sleep(250);
-  const cloud = () =>
-    read(`(() => {
-      const dots = [...document.querySelectorAll('.cursor__dot')].map((dot) => {
-        const rect = dot.getBoundingClientRect();
-        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, size: rect.width };
-      });
-      const biggest = dots.reduce((best, dot) => (dot.size > best.size ? dot : best));
-      return { biggest, showing: dots.filter((dot) => dot.size > 0.5).length, onGrid: dots.every((dot) => Math.abs(dot.x - Math.round(dot.x / 8) * 8) < 0.05 && Math.abs(dot.y - Math.round(dot.y / 8) * 8) < 0.05) };
-    })()`);
-  const atRest = await cloud();
-  check("cursor c: the biggest dot is the one nearest the pointer", Math.abs(atRest.biggest.x - 523) <= 4 && Math.abs(atRest.biggest.y - 251) <= 4, JSON.stringify(atRest.biggest));
-  check("cursor c: its dots sit on a grid fixed to the screen", atRest.onGrid && atRest.showing >= 3, JSON.stringify(atRest));
-  const cloudItem = await centreOf(".index__item");
-  await page.move(cloudItem.x, cloudItem.y);
-  await cursorIs("press");
-  await sleep(500);
-  const bloomed = await cloud();
-  check("cursor c: the cloud grows over something to press", bloomed.showing > atRest.showing + 4, `${atRest.showing} → ${bloomed.showing}`);
-
+  // Reduce Motion: the cloud is its new size at once, with no swelling in between.
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  await page.goto(`${server.url}?cursor=b`);
+  await page.goto(server.url);
   await waitFor(revealed);
   await sleep(900);
-  await page.move(300, 200);
-  await sleep(200);
-  const calm = await planeTurn();
-  await glide(300, 200);
-  check("cursor b, Reduce Motion: the plane does not turn", Math.abs((await planeTurn()) - calm) < 0.001, `${calm} → ${await planeTurn()}`);
-  check("cursor b, Reduce Motion: no trail", await read(`document.querySelectorAll('.cursor__trail').length === 0`));
+  const calmItem = await centreOf(".index__item");
+  await page.move(calmItem.x, calmItem.y - 12);
+  await page.move(calmItem.x, calmItem.y);
+  await cursorIs("press");
+  await sleep(120);
+  const atOnce = (await cloud()).showing;
+  await sleep(500);
+  check("cursor, Reduce Motion: the cloud changes size at once", (await cloud()).showing === atOnce, `${atOnce} → ${(await cloud()).showing}`);
   await page.send("Emulation.setEmulatedMedia", { features: [] });
 
-  await page.goto(`${server.url}?cursor=off`);
-  await waitFor(revealed);
-  await page.move(500, 300);
-  await sleep(200);
-  check("cursor off: the normal cursor, nothing added", await read(`document.querySelector('.cursor') === null && document.documentElement.dataset.cursor === undefined`));
   await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 
   // The second opening: the plane takes off and the sky sweeps down.

@@ -4,9 +4,9 @@
 //   node scripts/record.mjs                    this repo, with a stand-in for the API
 //   node scripts/record.mjs --base http://127.0.0.1:4794/   a running copy of the full site
 //   node scripts/record.mjs --only ball
-//   node scripts/record.mjs --only hello-glass-b    one clip per run is kindest to a busy Mac
-// The looks of the box and of the cursor are recorded one clip each (…-a, …-b, …-c);
-// scripts/pair.py then sets them side by side.
+//   node scripts/record.mjs --only cursor-sky      one clip per run is kindest to a busy Mac
+// For an A/B that moves, record each version (--base, or a ?switch in the address) and set them
+// side by side with scripts/pair.py.
 // Files land in build/screenshots/motion/<name>.mp4 and .gif. Nothing is sent anywhere.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -102,7 +102,7 @@ async function answer(text) {
 
 // Records what `action` does. `crop` is the part of the screen to keep: { x, y, width, height }.
 async function record(name, crop, action) {
-  if (only && !name.includes(only)) return;
+  if (!wants(name)) return;
   const dir = `${outDir}/frames-${name}`;
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -138,7 +138,7 @@ async function record(name, crop, action) {
   console.log(`${name}: ${taken.length} frames`);
 }
 
-const wants = (name) => !only || name.includes(only);
+const wants = (name) => !only || name === only;
 
 // ---- A mouse that moves the way a hand does ----------------------------------------------
 let hand = { x: 620, y: 300 };
@@ -236,14 +236,12 @@ try {
     });
   }
 
-  // ---- The box in glass, look A and look B: the same visit, by mouse -------------------------
-  for (const look of ["a", "b"]) {
-    const name = `hello-glass-${look}`;
-    if (!wants(name)) continue;
-    await openHello(`?hello=${look}`);
+  // ---- The box in glass: the same visit as above, by mouse, so the card's light shows --------
+  if (wants("hello-glass")) {
+    await openHello();
     hand = { x: 440, y: 560 };
     await mouse("mouseMoved", hand.x, hand.y);
-    await record(name, CHAT, async () => {
+    await record("hello-glass", CHAT, async () => {
       await sleep(600);
       await hoverButton("Ask a question");
       await hoverButton("Book a call");
@@ -261,77 +259,73 @@ try {
     });
   }
 
-  // ---- The cursor, each look: over the sky, then over the ground --------------------------------
+  // ---- The cursor: over the sky, then over the ground ---------------------------------------
   // Where the normal cursor takes over (the ball's hand, the text cursor) the clip shows nothing:
   // headless Chrome does not draw the system cursor.
-  for (const look of ["a", "b", "c"]) {
-    const sky = `cursor-${look}-sky`;
-    if (wants(sky)) {
-      await page.goto(`${base}?cursor=${look}`);
-      await sleep(300);
-      await waitFor(`document.getElementById('app').dataset.revealed === 'true'`);
-      await sleep(1800);
-      const entries = await read(`[...document.querySelectorAll('.index__item')].slice(0, 4).map((item) => {
-        const rect = item.getBoundingClientRect();
-        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      })`);
-      hand = { x: 640, y: 300 };
-      await mouse("mouseMoved", hand.x, hand.y);
-      await record(sky, SKY, async () => {
-        await sleep(500);
-        // Resting on a row goes to that entry; it ends on the first one with a link.
-        for (const entry of [entries[1], entries[2], entries[3], entries[1]]) {
-          await glide(entry.x, entry.y, 420);
-          await sleep(320);
-        }
-        await sleep(700);
-        // Out of the index sideways: crossing another row on the way up would go to that entry.
-        await glide(440, entries[1].y, 320);
-        // A lap of the open sky, to see it travel.
-        for (const [x, y] of [[520, 330], [840, 280], [880, 520], [560, 580], [500, 320]]) await glide(x, y, 430);
-        await glide(720, 378, 520);
-        await sleep(900);
-        await glide(880, 250, 480);
-        await sleep(500);
-      });
-    }
+  if (wants("cursor-sky")) {
+    await page.goto(base);
+    await sleep(300);
+    await waitFor(`document.getElementById('app').dataset.revealed === 'true'`);
+    await sleep(1800);
+    const entries = await read(`[...document.querySelectorAll('.index__item')].slice(0, 4).map((item) => {
+      const rect = item.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    })`);
+    hand = { x: 640, y: 300 };
+    await mouse("mouseMoved", hand.x, hand.y);
+    await record("cursor-sky", SKY, async () => {
+      await sleep(500);
+      // Resting on a row goes to that entry; it ends on the first one with a link.
+      for (const entry of [entries[1], entries[2], entries[3], entries[1]]) {
+        await glide(entry.x, entry.y, 420);
+        await sleep(320);
+      }
+      await sleep(700);
+      // Out of the index sideways: crossing another row on the way up would go to that entry.
+      await glide(440, entries[1].y, 320);
+      // A lap of the open sky, to see it travel.
+      for (const [x, y] of [[520, 330], [840, 280], [880, 520], [560, 580], [500, 320]]) await glide(x, y, 430);
+      await glide(720, 378, 520);
+      await sleep(900);
+      await glide(880, 250, 480);
+      await sleep(500);
+    });
+  }
 
-    const ground = `cursor-${look}-ground`;
-    if (wants(ground)) {
-      await openHello(`?cursor=${look}`);
-      const ball = await centreOf(".ball");
-      const email = await centreOf(".hello__email");
-      const ask = await centreOf("#ask");
-      hand = { x: 600, y: 470 };
-      await mouse("mouseMoved", hand.x, hand.y);
-      await record(ground, GROUND, async () => {
-        await sleep(500);
-        await glide(email.x, email.y, 520);
-        await sleep(450);
-        await hoverButton("Send a message", 380);
-        await hoverButton("Book a call", 380);
-        await hoverButton("Ask a question", 380);
-        await glide(ask.x, ask.y, 380);
-        await sleep(600);
-        await glide(560, 620, 420);
-        await glide(ball.x, ball.y, 520);
-        await sleep(500);
-        await mouse("mousePressed", ball.x, ball.y, { button: "left", clickCount: 1 });
-        for (let step = 1; step <= 14; step++) {
-          await mouse("mouseMoved", ball.x - step * 6, ball.y - step * 11, { button: "left" });
-          await sleep(22);
-        }
-        await sleep(260);
-        for (let step = 1; step <= 8; step++) {
-          await mouse("mouseMoved", ball.x - 84 + step * 6, ball.y - 154 - step * 2, { button: "left" });
-          await sleep(16);
-        }
-        await mouse("mouseReleased", ball.x - 36, ball.y - 170, { button: "left", clickCount: 1 });
-        hand = { x: ball.x - 36, y: ball.y - 170 };
-        await glide(820, 520, 520);
-        await sleep(2600);
-      });
-    }
+  if (wants("cursor-ground")) {
+    await openHello();
+    const ball = await centreOf(".ball");
+    const email = await centreOf(".hello__email");
+    const ask = await centreOf("#ask");
+    hand = { x: 600, y: 470 };
+    await mouse("mouseMoved", hand.x, hand.y);
+    await record("cursor-ground", GROUND, async () => {
+      await sleep(500);
+      await glide(email.x, email.y, 520);
+      await sleep(450);
+      await hoverButton("Send a message", 380);
+      await hoverButton("Book a call", 380);
+      await hoverButton("Ask a question", 380);
+      await glide(ask.x, ask.y, 380);
+      await sleep(600);
+      await glide(560, 620, 420);
+      await glide(ball.x, ball.y, 520);
+      await sleep(500);
+      await mouse("mousePressed", ball.x, ball.y, { button: "left", clickCount: 1 });
+      for (let step = 1; step <= 14; step++) {
+        await mouse("mouseMoved", ball.x - step * 6, ball.y - step * 11, { button: "left" });
+        await sleep(22);
+      }
+      await sleep(260);
+      for (let step = 1; step <= 8; step++) {
+        await mouse("mouseMoved", ball.x - 84 + step * 6, ball.y - 154 - step * 2, { button: "left" });
+        await sleep(16);
+      }
+      await mouse("mouseReleased", ball.x - 36, ball.y - 170, { button: "left", clickCount: 1 });
+      hand = { x: ball.x - 36, y: ball.y - 170 };
+      await glide(820, 520, 520);
+      await sleep(2600);
+    });
   }
 
   // Last on purpose: after this one, Chrome has stopped answering when asked for the hello screen.
