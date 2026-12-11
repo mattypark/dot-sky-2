@@ -3,6 +3,7 @@
 //   node scripts/shoot.mjs                     this repo, with a stand-in for the API
 //   node scripts/shoot.mjs --base http://127.0.0.1:4793/   a running copy of the full site
 //   node scripts/shoot.mjs --only review --sizes 1440
+//   node scripts/shoot.mjs --query "?hello=b" --out build/screenshots/hello-b   another look of the box
 // Files land in build/screenshots/hello/<size>/<scene>.png. Nothing is sent anywhere.
 import { launch, sleep } from "./lib/cdp.mjs";
 import { serve } from "./lib/serve.mjs";
@@ -20,6 +21,7 @@ const root = new URL("..", import.meta.url).pathname;
 const outDir = option("out") ?? `${root}build/screenshots/hello`;
 const only = option("only");
 const sizes = (option("sizes") ?? "375,768,1440").split(",");
+const query = option("query") ?? "";
 
 // Runs before the page's own code: says there is an API and answers it without a network.
 const STAND_IN = `
@@ -101,7 +103,7 @@ try {
     await page.viewport(width, height, { mobile, scale });
     for (const scene of SCENES) {
       if (only && !scene.name.includes(only)) continue;
-      await openHello(base);
+      await openHello(`${base}${query}`);
       for (const step of scene.steps) {
         await page.evaluate(step);
         await sleep(350);

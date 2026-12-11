@@ -7,7 +7,14 @@ Run after scripts/shoot.mjs, from the project root, with a Python that has Pillo
     /usr/bin/python3 scripts/board.py
 
 Writes build/screenshots/hello-box-board.png and a JPEG copy beside it.
+
+Two looks of the box side by side (shots from shoot.mjs --query "?hello=a" --out …/hello-a, and b):
+
+    /usr/bin/python3 scripts/board.py --ab hello-a hello-b "A · glass rows" "B · liquid glass tiles"
+
+Writes build/screenshots/hello-glass-board.png and a JPEG copy beside it.
 """
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -41,6 +48,16 @@ ROWS = [
     ("1440\nother\nstates", "1440", (0, 0.44, 0.36, 1), 440, MORE),
 ]
 
+# The A/B of the box's look: fewer steps and smaller, so two versions fit side by side.
+AB_OUT = ROOT / "build" / "screenshots" / "hello-glass-board.png"
+AB_TITLE = "Say-hello box in glass: menu, topic, the note, sent"
+AB_FLOW = ["home", "topic", "review", "sent"]
+AB_ROWS = [
+    ("375", "375", (0, 0.27, 1, 0.84), 420),
+    ("768", "768", (0, 0.50, 0.62, 1), 330),
+    ("1440", "1440", (0, 0.44, 0.36, 1), 340),
+]
+
 
 def font(size):
     for path in FONT_PATHS:
@@ -59,8 +76,8 @@ def rounded(image):
     return tile
 
 
-def step(folder, stem, crop, height):
-    path = SHOTS / folder / f"{stem}.png"
+def step(folder, stem, crop, height, shots=SHOTS):
+    path = shots / folder / f"{stem}.png"
     if not path.exists():
         print(f"missing: {path}")
         return None
@@ -79,9 +96,9 @@ def arrow(height):
     return tile
 
 
-def strip(folder, stems, crop, height, arrows):
+def strip(folder, stems, crop, height, arrows, shots=SHOTS):
     """One version's steps in a row. Returns None when no shot exists."""
-    tiles = [tile for tile in (step(folder, stem, crop, height) for stem in stems) if tile]
+    tiles = [tile for tile in (step(folder, stem, crop, height, shots) for stem in stems) if tile]
     if not tiles:
         return None
     gap = ARROW_WIDTH if arrows else 24
@@ -98,7 +115,51 @@ def strip(folder, stems, crop, height, arrows):
     return row
 
 
+def save(board, out):
+    out.parent.mkdir(parents=True, exist_ok=True)
+    board.save(out)
+    small = board.resize((2400, round(board.height * 2400 / board.width)), Image.LANCZOS) if board.width > 2400 else board
+    small.save(out.with_suffix(".jpg"), quality=82, optimize=True)
+    print(f"{out} ({board.width}x{board.height})")
+    print(f"{out.with_suffix('.jpg')} ({out.with_suffix('.jpg').stat().st_size // 1024} KB)")
+
+
+def ab_board(folders, labels):
+    """Two looks of the box: a column each, a row per screen size, the steps of a message in order."""
+    column_gap = 90
+    header_height = 56
+    title_height = 80
+    grid = []
+    for label, folder, crop, height in AB_ROWS:
+        cells = [strip(folder, AB_FLOW, crop, height, True, ROOT / "build" / "screenshots" / look) for look in folders]
+        if all(cells):
+            grid.append((label, cells))
+    columns = [max(cells[index].width for _, cells in grid) for index in range(2)]
+
+    width = MARGIN * 2 + ROW_LABEL_WIDTH + sum(columns) + column_gap
+    height = MARGIN * 2 + title_height + header_height + sum(cells[0].height for _, cells in grid) + ROW_GAP * (len(grid) - 1)
+    board = Image.new("RGB", (width, height), PAPER)
+    draw = ImageDraw.Draw(board)
+    left = MARGIN + ROW_LABEL_WIDTH
+    starts = [left, left + columns[0] + column_gap]
+    draw.text((left, MARGIN), AB_TITLE, font=font(38), fill=INK)
+    for start, label in zip(starts, labels):
+        draw.text((start, MARGIN + title_height), label, font=font(30), fill=INK)
+
+    y = MARGIN + title_height + header_height
+    for label, cells in grid:
+        draw.text((MARGIN, y + 6), label, font=font(30), fill=INK_2)
+        for start, cell in zip(starts, cells):
+            board.paste(cell, (start, y))
+        y += cells[0].height + ROW_GAP
+    save(board, AB_OUT)
+
+
 def main():
+    if "--ab" in sys.argv:
+        at = sys.argv.index("--ab")
+        ab_board(sys.argv[at + 1 : at + 3], sys.argv[at + 3 : at + 5])
+        return
     strips = [(label, strip(folder, steps, crop, height, steps is FLOW)) for label, folder, crop, height, steps in ROWS]
     strips = [(label, image) for label, image in strips if image]
 
@@ -117,12 +178,7 @@ def main():
         board.paste(image, (left, y))
         y += image.height + ROW_GAP
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    board.save(OUT)
-    small = board.resize((2400, round(board.height * 2400 / board.width)), Image.LANCZOS) if board.width > 2400 else board
-    small.save(OUT.with_suffix(".jpg"), quality=82, optimize=True)
-    print(f"{OUT} ({board.width}x{board.height})")
-    print(f"{OUT.with_suffix('.jpg')} ({OUT.with_suffix('.jpg').stat().st_size // 1024} KB)")
+    save(board, OUT)
 
 
 if __name__ == "__main__":
