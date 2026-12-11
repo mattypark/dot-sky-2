@@ -64,10 +64,10 @@ Two more tools make the pictures for design boards. Both use the Mac's own graph
 ```sh
 node scripts/shoot.mjs     # stills of every say-hello state at 375, 768 and 1440
 node scripts/record.mjs    # short clips and GIFs of the ball, the opening and the box
-node scripts/posters.mjs   # eight 2160 × 2700 posters of the plane, into build/posters/
+node scripts/posters.mjs   # four 2160 × 2700 posters of the plane, into build/posters/
 ```
 
-The posters come in two sets. Set A is painted from scratch in `scripts/posters/` (a grainy sky, a field and leaves in motion, a dark green sweep), with the plane small in the middle and a line under it. Set B is the site itself, photographed with its controls put away.
+The posters are painted from scratch in `scripts/posters/` (a grainy sky, a field and leaves in motion, a dark green sweep), with the plane small in the middle, a short line under it and the name at the foot.
 
 ## Credits
 
