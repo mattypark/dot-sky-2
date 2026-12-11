@@ -64,10 +64,10 @@ Two more tools make the pictures for design boards. Both use the Mac's own graph
 ```sh
 node scripts/shoot.mjs     # stills of every say-hello state at 375, 768 and 1440
 node scripts/record.mjs    # short clips and GIFs of the ball, the opening and the box
-node scripts/posters.mjs   # four 2160 × 2700 posters of the plane, into build/posters/
+node scripts/posters.mjs   # four posters and four LinkedIn banners of the plane, into build/posters/
 ```
 
-The posters are painted from scratch in `scripts/posters/` (a grainy sky, a field and leaves in motion, a dark green sweep), with the plane small in the middle, a short line under it and the name at the foot.
+The posters are painted from scratch in `scripts/posters/` (a grainy sky, a field and leaves in motion, a dark green sweep), with the plane small in the middle, a short line under it and the name at the foot. The banners (1584 × 396, drawn at twice that) use the same four grounds with no words: just the plane on the right, clear of where LinkedIn lays the profile photo.
 
 ## Credits
 

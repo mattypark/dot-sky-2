@@ -7,6 +7,7 @@ body {
   background: #111;
 }
 
+/* poster.js sets the sheet's size: tall for a poster, wide for a banner. */
 .poster {
   position: relative;
   width: 1080px;
@@ -100,4 +101,9 @@ body {
 
 .poster__answer .poster__mark {
   width: 84px;
+}
+
+/* The banner: the mark alone, a little smaller, on the right. */
+.poster[data-shape="banner"] .poster__mark {
+  width: 168px;
 }

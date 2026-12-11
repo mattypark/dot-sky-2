@@ -1,12 +1,43 @@
-// Paints one poster. The grounds are made here from noise, colour and blur, so every pixel is
-// ours: a grainy sky, a field seen from something moving, leaves rushing past, a dark green sweep.
-// The same seed always gives the same picture.
+// Paints one poster, or one banner. The grounds are made here from noise, colour and blur, so
+// every pixel is ours: a grainy sky, a field seen from something moving, leaves rushing past, a
+// dark green sweep. The same seed always gives the same picture.
+//
+// ?p= picks the ground (sky, field, rush, reply). ?shape=banner makes a wide LinkedIn banner
+// instead of the tall poster: no words, the plane on the right, clear of the profile photo.
 import { createFigure } from "/src/figure/logo.js";
 import { chat, site } from "/src/content.js";
 
-const WIDTH = 1080;
-const HEIGHT = 1350;
 const SCALE = 2;
+// `focus` is where the plane sits, as a share of the sheet: the grounds keep that spot calm.
+// `clouds` is where the sky's cloud gathers ([x, y, reach]), and `opening` where the second patch
+// of sky shows through the leaves: both are placed to leave the plane on a plain part of the sheet.
+const SHAPES = {
+  poster: {
+    width: 1080,
+    height: 1350,
+    focus: { x: 0.5, y: 0.445 },
+    clouds: [
+      [0.12, 0.08, 0.75],
+      [0.92, 0.78, 0.62],
+    ],
+    opening: { across: [0.6, 1.05], band: [0.56, 0.8] },
+  },
+  banner: {
+    width: 1584,
+    height: 396,
+    focus: { x: 0.8, y: 0.5 },
+    clouds: [
+      [0.14, 0.05, 0.5],
+      [0.46, 1.0, 0.36],
+    ],
+    opening: { across: [0.3, 0.56], band: [0.55, 0.95] },
+  },
+};
+const query = new URLSearchParams(window.location.search);
+const shapeName = query.get("shape") === "banner" ? "banner" : "poster";
+const shape = SHAPES[shapeName];
+// Blobs, blurs and smears were tuned on the poster; this keeps them in proportion on any sheet.
+const UNIT = Math.sqrt(shape.width * shape.height) / Math.sqrt(SHAPES.poster.width * SHAPES.poster.height);
 
 const POSTERS = {
   sky: { paint: paintSky, line: "No master, except the wind." },
@@ -77,7 +108,10 @@ function gradient(context, height, stops) {
 // The blur of something moving. Each step averages the picture with a copy of itself slid along
 // the line, by half as far as the step before: seven steps stand in for 128 copies. Averaging two
 // at a time keeps the colours true, where adding many faint copies rounds them away to grey.
-function smear(target, source, { length, angle = 0, steps = 7, soften = 0 }) {
+function smear(target, source, options) {
+  const { angle = 0, steps = 7 } = options;
+  const length = options.length * UNIT;
+  const soften = (options.soften ?? 0) * UNIT;
   const pad = Math.ceil(length / 2) + 8;
   let from = sheet(target.width + pad * 2, target.height + pad * 2);
   from.getContext("2d").drawImage(source, 0, 0, from.width, from.height);
@@ -128,7 +162,7 @@ function grain(context, seed, amount = 0.2) {
 function scatter(context, random, { count, colours, minSize, maxSize, band = [0, 1], across = [0, 1], heart = 0, stretch = 1 }) {
   const { width, height } = context.canvas;
   for (let i = 0; i < count; i++) {
-    const size = minSize + random() * (maxSize - minSize);
+    const size = (minSize + random() * (maxSize - minSize)) * UNIT;
     const x = (across[0] + random() * (across[1] - across[0])) * width;
     const y = (band[0] + random() * (band[1] - band[0])) * height;
     const colour = colours[Math.floor(random() * colours.length)];
@@ -158,17 +192,20 @@ function paintSky(canvas) {
   context.fillRect(0, 0, canvas.width, canvas.height);
 
   const noise = cloudNoise(7);
-  const small = sheet(270, 338);
+  const small = sheet(Math.round(canvas.width / 8), Math.round(canvas.height / 8));
   const smallContext = small.getContext("2d");
   const pixels = smallContext.createImageData(small.width, small.height);
+  const wide = canvas.width / canvas.height;
+  const cell = 700 * UNIT;
   for (let y = 0; y < small.height; y++) {
     for (let x = 0; x < small.width; x++) {
       const u = x / small.width;
       const v = y / small.height;
-      // Keep the middle clear for the plane: cloud gathers toward the top left and the lower right.
-      const corner = Math.max(smooth(0.75, 0.05, Math.hypot(u - 0.12, v - 0.08)), smooth(0.62, 0.08, Math.hypot(u - 0.92, v - 0.78)));
-      const open = smooth(0.1, 0.36, Math.hypot((u - 0.5) * 1.15, v - 0.46));
-      const cover = smooth(0.44, 0.74, noise(u * 3.1, v * 3.9) * 0.72 + corner * 0.42) * open;
+      // Cloud gathers where the shape says, and thins out gently toward the plane.
+      const corner = Math.max(...shape.clouds.map(([x, y, reach]) => smooth(reach, 0.05, Math.hypot(u - x, v - y))));
+      const fromPlane = Math.hypot((u - shape.focus.x) * Math.max(1, wide) * 1.15, (v - shape.focus.y) / Math.min(1, wide));
+      const open = smooth(0.1, wide > 1 ? 1.1 : 0.36, fromPlane);
+      const cover = smooth(0.44, 0.74, noise((u * canvas.width) / cell, (v * canvas.height) / cell) * 0.72 + corner * 0.42) * open;
       const index = (y * small.width + x) * 4;
       pixels.data[index] = pixels.data[index + 1] = pixels.data[index + 2] = 255;
       pixels.data[index + 3] = cover * 215;
@@ -176,7 +213,7 @@ function paintSky(canvas) {
   }
   smallContext.putImageData(pixels, 0, 0);
   context.save();
-  context.filter = "blur(26px)";
+  context.filter = `blur(${26 * UNIT}px)`;
   context.imageSmoothingQuality = "high";
   context.drawImage(small, -40, -40, canvas.width + 80, canvas.height + 80);
   context.restore();
@@ -225,7 +262,7 @@ function paintRush(canvas) {
   // Sky showing through: two large openings, upper left and lower right, solid enough to stay
   // blue after the smear. The middle and the foot stay leafy, so the plane and the name read.
   scatter(context, random, { count: 5, colours: ["#bfe0f7", "#a5d2f2", "#e4f2fb"], minSize: 300, maxSize: 520, band: [0.08, 0.34], across: [0, 0.42], heart: 0.6 });
-  scatter(context, random, { count: 5, colours: ["#bfe0f7", "#a5d2f2", "#e4f2fb"], minSize: 280, maxSize: 480, band: [0.56, 0.8], across: [0.6, 1.05], heart: 0.6 });
+  scatter(context, random, { count: 5, colours: ["#bfe0f7", "#a5d2f2", "#e4f2fb"], minSize: 280, maxSize: 480, ...shape.opening, heart: 0.6 });
   scatter(context, random, { count: 22, colours: ["#e4e65a", "#d4e36a", "#f1ee8a"], minSize: 70, maxSize: 190, heart: 0.4 });
 
   smear(canvas, still, { length: 780, angle: -0.42, soften: 4 });
@@ -279,23 +316,33 @@ function text(tag, className, words) {
   return node;
 }
 
-const wanted = new URLSearchParams(window.location.search).get("p");
-const poster = POSTERS[wanted] ?? POSTERS.sky;
+const poster = POSTERS[query.get("p")] ?? POSTERS.sky;
+const sheetElement = document.getElementById("poster");
+sheetElement.dataset.shape = shapeName;
+sheetElement.style.width = `${shape.width}px`;
+sheetElement.style.height = `${shape.height}px`;
 const canvas = document.querySelector(".poster__ground");
-canvas.width = WIDTH * SCALE;
-canvas.height = HEIGHT * SCALE;
+canvas.width = shape.width * SCALE;
+canvas.height = shape.height * SCALE;
 poster.paint(canvas);
 
 const middle = document.getElementById("middle");
-if (poster.question) {
+middle.style.left = `${shape.focus.x * 100}%`;
+middle.style.top = `${shape.focus.y * 100}%`;
+if (shapeName === "banner") {
+  // A banner carries the mark alone; the profile under it says the rest.
+  middle.append(mark());
+} else if (poster.question) {
   const answer = text("p", "poster__answer", "");
   answer.append(mark(), poster.answer);
   middle.classList.add("poster__middle--reply");
+  middle.style.left = "";
   middle.append(text("p", "poster__bubble", poster.question), answer);
+  document.getElementById("name").textContent = site.name;
 } else {
   middle.append(mark(), text("p", "poster__line", poster.line));
+  document.getElementById("name").textContent = site.name;
 }
-document.getElementById("name").textContent = site.name;
 
 await document.fonts.ready;
 document.documentElement.dataset.painted = "true";
