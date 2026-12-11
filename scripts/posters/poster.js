@@ -1,0 +1,301 @@
+// Paints one poster. The grounds are made here from noise, colour and blur, so every pixel is
+// ours: a grainy sky, a field seen from something moving, leaves rushing past, a dark green sweep.
+// The same seed always gives the same picture.
+import { createFigure } from "/src/figure/logo.js";
+import { chat, site } from "/src/content.js";
+
+const WIDTH = 1080;
+const HEIGHT = 1350;
+const SCALE = 2;
+
+const POSTERS = {
+  sky: { paint: paintSky, line: "No master, except the wind." },
+  field: { paint: paintField, line: "Folded, then flown." },
+  rush: { paint: paintRush, line: "Let go and it flies." },
+  reply: { paint: paintSweep, question: chat.questions[0].question, answer: chat.thinking },
+};
+
+// ---- Numbers that repeat ---------------------------------------------------------------
+
+function seeded(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Smooth noise built from a grid of random values, summed over a few sizes.
+function cloudNoise(seed) {
+  const random = seeded(seed);
+  const SIZE = 64;
+  const grid = Float32Array.from({ length: SIZE * SIZE }, () => random());
+  const at = (x, y) => grid[(((y % SIZE) + SIZE) % SIZE) * SIZE + (((x % SIZE) + SIZE) % SIZE)];
+  const fade = (t) => t * t * (3 - 2 * t);
+  const single = (x, y) => {
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const tx = fade(x - x0);
+    const ty = fade(y - y0);
+    const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * tx;
+    const bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * tx;
+    return top + (bottom - top) * ty;
+  };
+  return (x, y) => {
+    let total = 0;
+    let weight = 0;
+    for (let octave = 0; octave < 5; octave++) {
+      const strength = 0.5 ** octave;
+      total += single(x * 2 ** octave, y * 2 ** octave) * strength;
+      weight += strength;
+    }
+    return total / weight;
+  };
+}
+
+const smooth = (low, high, value) => {
+  const t = Math.max(0, Math.min(1, (value - low) / (high - low)));
+  return t * t * (3 - 2 * t);
+};
+
+function sheet(width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+function gradient(context, height, stops) {
+  const fill = context.createLinearGradient(0, 0, 0, height);
+  stops.forEach(([at, colour]) => fill.addColorStop(at, colour));
+  return fill;
+}
+
+// The blur of something moving. Each step averages the picture with a copy of itself slid along
+// the line, by half as far as the step before: seven steps stand in for 128 copies. Averaging two
+// at a time keeps the colours true, where adding many faint copies rounds them away to grey.
+function smear(target, source, { length, angle = 0, steps = 7, soften = 0 }) {
+  const pad = Math.ceil(length / 2) + 8;
+  let from = sheet(target.width + pad * 2, target.height + pad * 2);
+  from.getContext("2d").drawImage(source, 0, 0, from.width, from.height);
+  let offset = length / 4;
+  for (let step = 0; step < steps; step++) {
+    const to = sheet(from.width, from.height);
+    const context = to.getContext("2d");
+    const dx = Math.cos(angle) * offset;
+    const dy = Math.sin(angle) * offset;
+    // The unmoved copy underneath keeps the edges covered.
+    context.drawImage(from, 0, 0);
+    context.drawImage(from, dx, dy);
+    context.globalAlpha = 0.5;
+    context.drawImage(from, -dx, -dy);
+    from = to;
+    offset /= 2;
+  }
+  const context = target.getContext("2d");
+  context.save();
+  context.filter = soften ? `blur(${soften}px)` : "none";
+  context.drawImage(from, -pad, -pad);
+  context.restore();
+}
+
+// Film grain over everything, the same weight on every poster.
+function grain(context, seed, amount = 0.2) {
+  const random = seeded(seed);
+  const tile = sheet(512, 512);
+  const tileContext = tile.getContext("2d");
+  const pixels = tileContext.createImageData(512, 512);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const value = 128 + (random() - 0.5) * 255;
+    pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = value;
+    pixels.data[i + 3] = 255;
+  }
+  tileContext.putImageData(pixels, 0, 0);
+  context.save();
+  context.globalAlpha = amount;
+  context.globalCompositeOperation = "overlay";
+  context.fillStyle = context.createPattern(tile, "repeat");
+  context.fillRect(0, 0, context.canvas.width, context.canvas.height);
+  context.restore();
+}
+
+// Soft blobs of colour scattered over a sheet: the raw material for the moving grounds.
+// `heart` is how much of each blob stays solid before it fades; `stretch` flattens blobs into
+// long lozenges, which read as streaks once the sheet is smeared.
+function scatter(context, random, { count, colours, minSize, maxSize, band = [0, 1], across = [0, 1], heart = 0, stretch = 1 }) {
+  const { width, height } = context.canvas;
+  for (let i = 0; i < count; i++) {
+    const size = minSize + random() * (maxSize - minSize);
+    const x = (across[0] + random() * (across[1] - across[0])) * width;
+    const y = (band[0] + random() * (band[1] - band[0])) * height;
+    const colour = colours[Math.floor(random() * colours.length)];
+    const blob = context.createRadialGradient(0, 0, 0, 0, 0, size);
+    blob.addColorStop(0, colour);
+    blob.addColorStop(heart, colour);
+    blob.addColorStop(1, `${colour}00`);
+    context.save();
+    context.translate(x, y);
+    context.scale(stretch, 1);
+    context.fillStyle = blob;
+    context.fillRect(-size, -size, size * 2, size * 2);
+    context.restore();
+  }
+}
+
+// ---- The four grounds ---------------------------------------------------------------------
+
+// A summer sky: blue deepening upward, with cloud coming in from the corners.
+function paintSky(canvas) {
+  const context = canvas.getContext("2d");
+  context.fillStyle = gradient(context, canvas.height, [
+    [0, "#2f8fd6"],
+    [0.55, "#4fa5df"],
+    [1, "#86c5ec"],
+  ]);
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  const noise = cloudNoise(7);
+  const small = sheet(270, 338);
+  const smallContext = small.getContext("2d");
+  const pixels = smallContext.createImageData(small.width, small.height);
+  for (let y = 0; y < small.height; y++) {
+    for (let x = 0; x < small.width; x++) {
+      const u = x / small.width;
+      const v = y / small.height;
+      // Keep the middle clear for the plane: cloud gathers toward the top left and the lower right.
+      const corner = Math.max(smooth(0.75, 0.05, Math.hypot(u - 0.12, v - 0.08)), smooth(0.62, 0.08, Math.hypot(u - 0.92, v - 0.78)));
+      const open = smooth(0.1, 0.36, Math.hypot((u - 0.5) * 1.15, v - 0.46));
+      const cover = smooth(0.44, 0.74, noise(u * 3.1, v * 3.9) * 0.72 + corner * 0.42) * open;
+      const index = (y * small.width + x) * 4;
+      pixels.data[index] = pixels.data[index + 1] = pixels.data[index + 2] = 255;
+      pixels.data[index + 3] = cover * 215;
+    }
+  }
+  smallContext.putImageData(pixels, 0, 0);
+  context.save();
+  context.filter = "blur(26px)";
+  context.imageSmoothingQuality = "high";
+  context.drawImage(small, -40, -40, canvas.width + 80, canvas.height + 80);
+  context.restore();
+  grain(context, 11, 0.3);
+}
+
+// A field and a line of trees, seen from something moving sideways.
+function paintField(canvas) {
+  const random = seeded(23);
+  const still = sheet(canvas.width, canvas.height);
+  const context = still.getContext("2d");
+  context.fillStyle = gradient(context, still.height, [
+    [0, "#dfe4d8"],
+    [0.3, "#cfd8c6"],
+    [0.44, "#a9bf9c"],
+    [0.5, "#79a866"],
+    [0.66, "#559a52"],
+    [0.84, "#3f8245"],
+    [1, "#6c9d57"],
+  ]);
+  context.fillRect(0, 0, still.width, still.height);
+  // The tree line: a dark mass left of centre, another running off the right edge, one autumn tree.
+  scatter(context, random, { count: 6, colours: ["#1f4a2c", "#2b5c35", "#34683b"], minSize: 300, maxSize: 520, band: [0.25, 0.43], across: [0.18, 0.5], heart: 0.45 });
+  scatter(context, random, { count: 4, colours: ["#18402a", "#27573a"], minSize: 320, maxSize: 560, band: [0.22, 0.44], across: [0.82, 1.05], heart: 0.5 });
+  scatter(context, random, { count: 2, colours: ["#c98a52", "#d6a064"], minSize: 230, maxSize: 330, band: [0.3, 0.4], across: [0.02, 0.16], heart: 0.4 });
+  // The meadow: long light and dark lozenges that the smear turns into streaks.
+  scatter(context, random, { count: 34, colours: ["#8dbb6f", "#3a7a40", "#a8c47e", "#2f6c3b", "#6aa457"], minSize: 60, maxSize: 150, band: [0.5, 1.02], stretch: 7, heart: 0.3 });
+  scatter(context, random, { count: 8, colours: ["#b9b878", "#c7c48a"], minSize: 50, maxSize: 110, band: [0.86, 1], stretch: 9, heart: 0.3 });
+
+  smear(canvas, still, { length: 460, soften: 14 });
+  grain(canvas.getContext("2d"), 29, 0.26);
+}
+
+// Leaves and sky rushing past at an angle.
+function paintRush(canvas) {
+  const random = seeded(41);
+  const still = sheet(canvas.width, canvas.height);
+  const context = still.getContext("2d");
+  context.fillStyle = gradient(context, still.height, [
+    [0, "#3f8a3c"],
+    [0.5, "#5a9f42"],
+    [1, "#3d8440"],
+  ]);
+  context.fillRect(0, 0, still.width, still.height);
+  scatter(context, random, { count: 46, colours: ["#2f7a35", "#6aad40", "#9fc843", "#2a6b33", "#7db848"], minSize: 180, maxSize: 460, heart: 0.35 });
+  // Sky showing through: two large openings, upper left and lower right, solid enough to stay
+  // blue after the smear. The middle and the foot stay leafy, so the plane and the name read.
+  scatter(context, random, { count: 5, colours: ["#bfe0f7", "#a5d2f2", "#e4f2fb"], minSize: 300, maxSize: 520, band: [0.08, 0.34], across: [0, 0.42], heart: 0.6 });
+  scatter(context, random, { count: 5, colours: ["#bfe0f7", "#a5d2f2", "#e4f2fb"], minSize: 280, maxSize: 480, band: [0.56, 0.8], across: [0.6, 1.05], heart: 0.6 });
+  scatter(context, random, { count: 22, colours: ["#e4e65a", "#d4e36a", "#f1ee8a"], minSize: 70, maxSize: 190, heart: 0.4 });
+
+  smear(canvas, still, { length: 780, angle: -0.42, soften: 4 });
+  const main = canvas.getContext("2d");
+  // Deeper green toward the foot, under the name.
+  main.fillStyle = gradient(main, canvas.height, [
+    [0.72, "#1f5a2c00"],
+    [1, "#1f5a2c8c"],
+  ]);
+  main.fillRect(0, 0, canvas.width, canvas.height);
+  grain(main, 43, 0.24);
+}
+
+// A dark green sweep of light, for the poster with words on it.
+function paintSweep(canvas) {
+  const random = seeded(59);
+  const still = sheet(canvas.width, canvas.height);
+  const context = still.getContext("2d");
+  context.fillStyle = gradient(context, still.height, [
+    [0, "#1d4a39"],
+    [0.5, "#17402f"],
+    [1, "#0d2a24"],
+  ]);
+  context.fillRect(0, 0, still.width, still.height);
+  scatter(context, random, { count: 20, colours: ["#2c6b4a", "#1f5a3d", "#0c2620", "#356f52"], minSize: 260, maxSize: 560, heart: 0.3 });
+  scatter(context, random, { count: 7, colours: ["#b9d9c0", "#8fbfa0", "#dcebdd"], minSize: 140, maxSize: 300, band: [0, 0.7], heart: 0.35 });
+
+  const main = canvas.getContext("2d");
+  smear(canvas, still, { length: 1300, angle: 1.05, soften: 8 });
+  // Darker toward the foot, so the name reads.
+  main.fillStyle = gradient(main, canvas.height, [
+    [0.55, "#0a1f1b00"],
+    [1, "#0a1f1b99"],
+  ]);
+  main.fillRect(0, 0, canvas.width, canvas.height);
+  grain(main, 61, 0.2);
+}
+
+// ---- Putting a poster together ------------------------------------------------------------
+
+function mark() {
+  const figure = createFigure({ label: "Paper plane" }).element;
+  figure.classList.add("poster__mark");
+  return figure;
+}
+
+function text(tag, className, words) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = words;
+  return node;
+}
+
+const wanted = new URLSearchParams(window.location.search).get("p");
+const poster = POSTERS[wanted] ?? POSTERS.sky;
+const canvas = document.querySelector(".poster__ground");
+canvas.width = WIDTH * SCALE;
+canvas.height = HEIGHT * SCALE;
+poster.paint(canvas);
+
+const middle = document.getElementById("middle");
+if (poster.question) {
+  const answer = text("p", "poster__answer", "");
+  answer.append(mark(), poster.answer);
+  middle.classList.add("poster__middle--reply");
+  middle.append(text("p", "poster__bubble", poster.question), answer);
+} else {
+  middle.append(mark(), text("p", "poster__line", poster.line));
+}
+document.getElementById("name").textContent = site.name;
+
+await document.fonts.ready;
+document.documentElement.dataset.painted = "true";

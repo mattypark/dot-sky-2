@@ -1,0 +1,103 @@
+/* The poster page: a 4:5 sheet with a painted ground, the plane in the middle, a line under it
+   and the name at the foot. */
+
+html,
+body {
+  margin: 0;
+  background: #111;
+}
+
+.poster {
+  position: relative;
+  width: 1080px;
+  height: 1350px;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  color: #fff;
+  -webkit-font-smoothing: antialiased;
+}
+
+.poster__ground {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The mark sits a little above the middle of the sheet, the way a logo is hung on a poster. */
+.poster__middle {
+  position: absolute;
+  top: 44.5%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 44px;
+  transform: translate(-50%, -50%);
+  text-shadow: 0 2px 22px rgb(0 0 0 / 0.16);
+}
+
+.poster__mark {
+  width: 232px;
+  filter: drop-shadow(0 4px 18px rgb(0 0 0 / 0.14));
+}
+
+.poster__line {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.poster__name {
+  position: absolute;
+  bottom: 62px;
+  left: 0;
+  width: 100%;
+  margin: 0;
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-shadow: 0 2px 18px rgb(0 0 0 / 0.18);
+}
+
+/* The reply poster: a question in a glass bubble, and the plane answering under it. */
+.poster__middle--reply {
+  left: 56%;
+  align-items: flex-start;
+  gap: 40px;
+}
+
+.poster__bubble {
+  margin: 0;
+  padding: 26px 34px;
+  border: 1.5px solid rgb(255 255 255 / 0.3);
+  border-radius: 26px;
+  background: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 0.22),
+    0 20px 60px rgb(0 0 0 / 0.2);
+  font-size: 33px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
+}
+
+.poster__answer {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin: 0;
+  font-size: 29px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  color: rgb(255 255 255 / 0.86);
+}
+
+.poster__answer .poster__mark {
+  width: 84px;
+}

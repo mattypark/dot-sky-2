@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Paper plane posters</title>
+    <!-- One poster per address: ?p=sky, ?p=field, ?p=rush or ?p=reply. Drawn at 1080 × 1350;
+         scripts/posters.mjs photographs it at twice that. -->
+    <link rel="stylesheet" href="/styles/tokens.css" />
+    <link rel="stylesheet" href="poster.css" />
+  </head>
+  <body>
+    <main class="poster" id="poster">
+      <canvas class="poster__ground" width="2160" height="2700"></canvas>
+      <div class="poster__middle" id="middle"></div>
+      <p class="poster__name" id="name"></p>
+    </main>
+    <script type="module" src="poster.js"></script>
+  </body>
+</html>
