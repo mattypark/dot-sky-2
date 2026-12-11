@@ -167,11 +167,16 @@ try {
   );
   check("the person card opens his Instagram", await read(`document.querySelector('.person').href === 'https://www.instagram.com/matty.park/'`));
 
-  // The ball: a hover sends it up, gravity brings it back to rest.
+  // The ball: under the pointer it only shows it can be grabbed. A press sends it up, and
+  // gravity brings it back to rest.
   const ballState = () => read(`document.querySelector('.ball-spot').dataset.state`);
   const ball = await centreOf(".ball");
   await page.move(ball.x, ball.y);
-  check("the ball leaves the grass when touched", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'air'`, 1500), await ballState());
+  await sleep(700);
+  check("hovering the ball does not move it", (await ballState()) === "rest", await ballState());
+  check("the ball shows the open hand", await read(`getComputedStyle(document.querySelector('.ball')).cursor === 'grab'`));
+  await page.click(ball.x, ball.y);
+  check("the ball leaves the grass when pressed", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'air'`, 1500), await ballState());
   await page.move(ball.x, ball.y - 200);
   // On a busy machine the software renderer draws slowly and the ball takes longer to settle.
   check("the ball comes back to rest", await waitFor(`document.querySelector('.ball-spot').dataset.state === 'rest'`, 20000), await ballState());
