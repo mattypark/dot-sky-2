@@ -24,7 +24,7 @@ Every word, link and entry is in [`src/content.js`](src/content.js).
 | The index entries | `works` (add, remove, reorder) |
 | The logo drawn in the sky | set `logo` to an image with a transparent background (PNG or SVG); `logoScale` makes it bigger or smaller |
 | An entry's small tile | it shows the logo on the `tile` colours; set `icon` to an image path to use a finished icon |
-| An entry's background | set `photo` to an image path, or change its four `backdrop` colours |
+| An entry's background | `photo` is the painted picture behind it (repaint with `node scripts/posters.mjs`; which ground goes behind which entry is in that script); `backdrop` is the colour wash under it, shown alone with `?backdrop=wash` |
 | The chat answers | `chat.questions` |
 | The words for sending a message, the topics, the menu | `chat.send`, `chat.menu`, `chat.call` |
 | The words in the error boxes | `trouble` |
@@ -64,10 +64,10 @@ Two more tools make the pictures for design boards. Both use the Mac's own graph
 ```sh
 node scripts/shoot.mjs     # stills of every say-hello state at 375, 768 and 1440
 node scripts/record.mjs    # short clips and GIFs of the ball, the opening and the box
-node scripts/posters.mjs   # four posters and four LinkedIn banners of the plane, into build/posters/
+node scripts/posters.mjs   # posters and LinkedIn banners of the plane (build/posters/), and the entries' backgrounds (assets/grounds/)
 ```
 
-The posters are painted from scratch in `scripts/posters/` (a grainy sky, a field and leaves in motion, a dark green sweep), with the plane small in the middle, a short line under it and the name at the foot. The banners (1584 × 396, drawn at twice that) use the same four grounds with no words: just the plane on the right, clear of where LinkedIn lays the profile photo.
+Everything `posters.mjs` makes is painted from scratch in `scripts/posters/`: `sheet.js` is the sheet and the tools, `grounds.js` the backgrounds (a grainy sky, a field and leaves in motion, dark sweeps in green, blue, red and graphite, a sunset, and the site's own wash and dot clouds), `poster.js` puts a sheet together. A poster has the plane small in the middle, a short line and the name at the foot. A banner (1584 × 396) has the plane alone on the right, clear of where LinkedIn lays the profile photo. A `screen` is the bare ground at 1600 × 1000, saved as a small WebP and shown behind an entry on the site, under the dot clouds.
 
 ## Credits
 
