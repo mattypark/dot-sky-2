@@ -50,6 +50,9 @@ const CONTRAST = `(() => {
   return (luminance([244, 243, 238]) + 0.05) / (luminance(card) + 0.05);
 })()`;
 
+// The glass on a page: its cards, and the gallery's photo frames.
+const GLASS = `'.sheet, .frame--press'`;
+
 // What every page in the frame must do.
 async function frame(name, address, word) {
   await page.viewport(1440, 900);
@@ -59,7 +62,7 @@ async function frame(name, address, word) {
   check(`${name}: the logo and the back button go home`, await read(`document.querySelector('.logo').getAttribute('href') === '/' && document.querySelector('.page__back').getAttribute('href') === '/'`));
   check(
     `${name}: its cards are glass that blurs the sky`,
-    await read(`[...document.querySelectorAll('.sheet')].length > 0 && [...document.querySelectorAll('.sheet')].every((card) => (getComputedStyle(card).backdropFilter || getComputedStyle(card).webkitBackdropFilter || '').includes('blur'))`),
+    await read(`[...document.querySelectorAll(${GLASS})].length > 0 && [...document.querySelectorAll(${GLASS})].every((card) => (getComputedStyle(card).backdropFilter || getComputedStyle(card).webkitBackdropFilter || '').includes('blur'))`),
   );
   await page.move(300, 300);
   await page.move(320, 310);
@@ -67,7 +70,7 @@ async function frame(name, address, word) {
   check(`${name}: the halftone cursor is here too`, await read(`document.querySelector('.cursor')?.dataset.shown === 'true' && document.querySelectorAll('.cursor__dot').length === 49`));
   await page.viewport(375, 812, { mobile: true, scale: 2 });
   await open(address);
-  check(`${name}, phone: nothing overflows sideways`, await read(`document.documentElement.scrollWidth <= window.innerWidth && [...document.querySelectorAll('.sheet')].every((card) => card.getBoundingClientRect().right <= window.innerWidth)`));
+  check(`${name}, phone: nothing overflows sideways`, await read(`document.documentElement.scrollWidth <= window.innerWidth && [...document.querySelectorAll(${GLASS})].every((card) => card.getBoundingClientRect().right <= window.innerWidth)`));
   check(`${name}, phone: no custom cursor`, await read(`document.querySelector('.cursor') === null`));
   await page.viewport(1440, 900);
   void word;
@@ -118,6 +121,27 @@ try {
     await open("/lut");
     check("lut, phone: the buy button shows without scrolling", await read(`document.querySelector('.page-button').getBoundingClientRect().bottom < window.innerHeight`));
     await page.viewport(1440, 900);
+
+    await frame("gallery", "/gallery");
+    await open("/gallery");
+    const photos = await read(`document.querySelectorAll('.frame--press').length`);
+    check("gallery: every photo is on the wall and loads", photos >= 6 && (await waitFor(`[...document.querySelectorAll('.frame--press img')].slice(0, 3).every((image) => image.naturalWidth > 0)`, 8000)), `photos: ${photos}`);
+    await read(`(() => { const first = document.querySelector('.frame--press'); first.focus(); first.click(); })()`);
+    check("gallery: a press opens the photo large, with the focus on Close", await read(`!document.querySelector('.viewer').hidden && document.activeElement?.getAttribute('aria-label') === 'Close'`));
+    const firstPhoto = await read(`document.querySelector('.viewer__image').getAttribute('src')`);
+    await page.key("ArrowRight");
+    check("gallery: the arrow keys step to the next photo", (await read(`document.querySelector('.viewer__image').getAttribute('src')`)) !== firstPhoto);
+    await page.key("Tab");
+    await page.key("Tab");
+    await page.key("Tab");
+    check("gallery: Tab stays inside the large view", await read(`Boolean(document.activeElement?.closest('.viewer'))`));
+    await page.key("Escape");
+    check("gallery: Escape closes it and gives the focus back to the photo", await read(`document.querySelector('.viewer').hidden && document.activeElement === document.querySelector('.frame--press')`));
+
+    await frame("volume", "/volume");
+    await open("/volume");
+    check("volume: the photo loads", await waitFor(`document.querySelector('.frame img')?.naturalWidth > 0`, 8000));
+    check("volume: the case fact is there in his words", await read(`document.body.innerText.includes('Axiom Pathways') && document.body.innerText.includes('Kentucky to the world')`));
 
     await page.goto(`${base}/lut/before-01.jpg`);
     await sleep(600);
